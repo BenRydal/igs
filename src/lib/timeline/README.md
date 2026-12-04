@@ -10,7 +10,7 @@ the track means.
 | View and playhead state     | `store.ts`                   | Single source of truth. The sketch reads `leftX`/`rightX` and the view window from it every frame, so the track doubles as the 2D view's time axis. |
 | Animated zoom               | `view-animation.ts`          | Large view changes (zoom buttons, a dragged region, fit) ease over 280 ms. Small ones (wheel, pan) apply at once. Honors reduced-motion.            |
 | Tick labels and time format | `utils.ts`                   | Grid interval and label math.                                                                                                                       |
-| Overview strip              | `components/Timeline.svelte` | A second, thin track that always spans the whole recording. When zoomed, its window shows where the view sits and can be dragged.                   |
+| View caption                | `components/Timeline.svelte` | While zoomed, a line under the track reads `Showing a–b of total` and hints that scrolling pans; the track itself is the only bar.                  |
 
 ## History
 

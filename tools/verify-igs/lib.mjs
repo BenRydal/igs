@@ -100,8 +100,6 @@ export const currentSeconds = async (page) => {
 }
 export const clock = async (page) => (await timeText(page).innerText()).replace(/\s+/g, ' ').trim()
 export const timelineTrack = (page) => page.locator('.igs-timeline-main .timeline-track')
-export const overviewWindow = (page) =>
-  page.locator('.igs-timeline-overview .timeline-track__selection')
 
 export async function runCommand(page, query, name) {
   await page.keyboard.press('Control+k')

@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { timelineV2Store, isZoomed, zoomLevel } from '../store'
-  import { formatTime } from '../utils'
+  import { timelineV2Store, isZoomed } from '../store'
   import { isPlaying, togglePlayback, pause as pausePlayback } from '../../../stores/playbackStore'
   import ConfigStore from '../../../stores/configStore'
   import { zoomBy, zoomToFit } from '../view-animation'
@@ -13,34 +12,30 @@
   import MdMagnifyMinus from '~icons/mdi/magnify-minus-outline'
   import MdFitToScreen from '~icons/mdi/fit-to-screen-outline'
 
-  /** Speed presets - these map to animationRate values */
-  const SPEED_PRESETS = [0.025, 0.05, 0.1, 0.25, 0.5, 1.0]
-  const SPEED_LABELS = ['0.5x', '1x', '2x', '5x', '10x', '20x']
-  const DEFAULT_SPEED_INDEX = 1 // 1x
+  /** Playback speed shows as a multiple of a base rate: 1× is BASE_RATE seconds per frame. */
+  const BASE_RATE = 0.05
+  const SPEED_MULTIPLIERS = [0.5, 1, 2, 5, 10, 20]
 
-  let currentTime = $derived($timelineV2Store.currentTime)
-  let duration = $derived($timelineV2Store.dataEnd - $timelineV2Store.dataStart)
-  let speedIndex = $derived.by(() => {
-    const idx = SPEED_PRESETS.indexOf($ConfigStore.animationRate)
-    return idx >= 0 ? idx : DEFAULT_SPEED_INDEX
-  })
+  const currentMultiplier = $derived($ConfigStore.animationRate / BASE_RATE)
+  // Keep an off-preset rate (set from the Settings slider) visible as its own option.
+  const speedOptions = $derived(
+    SPEED_MULTIPLIERS.includes(currentMultiplier)
+      ? SPEED_MULTIPLIERS
+      : [...SPEED_MULTIPLIERS, currentMultiplier].sort((a, b) => a - b)
+  )
+  const formatSpeed = (m: number) => `${+m.toFixed(3)}×`
 
   function reset() {
     pausePlayback()
+    // Back to the start of the current view: the whole recording when not zoomed,
+    // or the start of the selected window when zoomed.
     timelineV2Store.setCurrentTime($timelineV2Store.viewStart)
   }
 
-  function cycleSpeed(e: MouseEvent) {
-    const newIdx = e.shiftKey
-      ? speedIndex <= 0
-        ? SPEED_PRESETS.length - 1
-        : speedIndex - 1
-      : speedIndex >= SPEED_PRESETS.length - 1
-        ? 0
-        : speedIndex + 1
-
+  function setSpeed(e: Event & { currentTarget: HTMLSelectElement }) {
+    const multiplier = parseFloat(e.currentTarget.value)
     ConfigStore.update((c) => {
-      c.animationRate = SPEED_PRESETS[newIdx]
+      c.animationRate = multiplier * BASE_RATE
       return c
     })
   }
@@ -74,20 +69,24 @@
     <button
       class="btn btn-ghost btn-square btn-xs"
       onclick={reset}
-      title="Reset to start"
+      title="Restart from the start of the view"
       aria-label="Reset"
     >
       <MdReplay class="w-3.5 h-3.5" />
     </button>
     <span class="w-px h-3 bg-gray-200"></span>
-    <button
-      class="btn btn-ghost btn-xs w-10 px-1 font-mono text-xs font-semibold"
-      onclick={cycleSpeed}
-      title="Click to change speed (Shift+click for slower)"
+    <select
+      class="speed-select font-mono text-xs font-semibold"
       aria-label="Playback speed"
+      title="Playback speed"
+      onchange={setSpeed}
     >
-      {SPEED_LABELS[speedIndex]}
-    </button>
+      {#each speedOptions as multiplier (multiplier)}
+        <option value={multiplier} selected={multiplier === currentMultiplier}>
+          {formatSpeed(multiplier)}
+        </option>
+      {/each}
+    </select>
   </div>
 
   <!-- Zoom controls -->
@@ -118,40 +117,29 @@
       <MdMagnifyPlus class="w-3.5 h-3.5" />
     </button>
   </div>
-  <span class="w-20 text-xs">
-    {#if $isZoomed}
-      <span class="font-medium tabular-nums text-gray-600">{$zoomLevel.toFixed(1)}x</span>
-    {:else}
-      <span class="zoom-hint">Drag to zoom</span>
-    {/if}
-  </span>
-
-  <!-- Time display -->
-  <div class="flex items-center gap-1 font-mono text-sm">
-    <span
-      class="text-right font-semibold text-red-700"
-      style:min-width="{formatTime(duration).length}ch"
-    >
-      {formatTime(currentTime)}
-    </span>
-    <span class="text-gray-600">/</span>
-    <span class="text-gray-600">{formatTime(duration)}</span>
-  </div>
 </div>
 
 <style>
-  .zoom-hint {
-    color: #4b5563;
-    animation: fade-out 15s forwards;
+  /* Native select, skinned to sit flush inside the transport pill. */
+  .speed-select {
+    width: 3.5rem;
+    appearance: none;
+    border: none;
+    background-color: transparent;
+    color: #1f2937; /* gray-800, AA on the white pill */
+    cursor: pointer;
+    padding: 0 0.95rem 0 0.3rem;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>");
+    background-repeat: no-repeat;
+    background-position: right 0.1rem center;
+    background-size: 0.6rem;
   }
-
-  @keyframes fade-out {
-    0%,
-    80% {
-      opacity: 1;
-    }
-    100% {
-      opacity: 0;
-    }
+  .speed-select:hover {
+    color: #111827;
+  }
+  .speed-select:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 1px;
+    border-radius: 3px;
   }
 </style>

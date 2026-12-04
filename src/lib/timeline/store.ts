@@ -184,8 +184,8 @@ const viewDuration = derived(timelineV2Store, ($t) => $t.viewEnd - $t.viewStart)
 /** Total data duration */
 const dataDuration = derived(timelineV2Store, ($t) => $t.dataEnd - $t.dataStart)
 
-/** Current zoom level (1 = no zoom, >1 = zoomed in) */
-export const zoomLevel = derived([dataDuration, viewDuration], ([$data, $view]) =>
+/** Current zoom level (1 = no zoom, >1 = zoomed in); feeds `isZoomed`. */
+const zoomLevel = derived([dataDuration, viewDuration], ([$data, $view]) =>
   $view > 0 ? $data / $view : 1
 )
 
