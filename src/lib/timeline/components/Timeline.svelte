@@ -3,12 +3,9 @@
   import { TimelineTrack } from 'svelte-p5-components'
   import { timelineV2Store, isZoomed } from '../store'
   import { generateGridLines } from '../utils'
-  import { activityGradientCss, computeActivityBuckets } from '../activity-gradient'
   import { goToView, MIN_VIEW_SECONDS } from '../view-animation'
   import VideoStore from '../../../stores/videoStore'
   import { seekVideo } from '../../video/player'
-  import UserStore from '../../../stores/userStore'
-  import ConfigStore from '../../../stores/configStore'
   import { redrawCanvas } from '#lib/utils/p5.ts'
 
   const MAX_TICK_LABELS = 8
@@ -16,11 +13,6 @@
   const timeline = $derived($timelineV2Store)
   const duration = $derived(Math.max(timeline.dataEnd, 0.001))
   const ticks = $derived(generateGridLines(timeline.viewStart, timeline.viewEnd, MAX_TICK_LABELS))
-  const gradient = $derived(
-    $ConfigStore.showActivityGradient
-      ? activityGradientCss(computeActivityBuckets($UserStore, 0, timeline.dataEnd))
-      : 'none'
-  )
 
   function seek(time: number) {
     if (time === timelineV2Store.getState().currentTime) return
@@ -48,12 +40,6 @@
     >
       {#snippet underlay(view)}
         <div class="igs-timeline-underlay">
-          <div
-            class="igs-timeline-gradient"
-            style:left="{view.timeToPercent(0)}%"
-            style:width="{view.timeToPercent(view.duration) - view.timeToPercent(0)}%"
-            style:background-image={gradient}
-          ></div>
           {#each ticks as tick (tick.time)}
             <span
               class="igs-timeline-tick"
@@ -127,11 +113,6 @@
     position: absolute;
     inset: 0;
     overflow: hidden;
-  }
-  .igs-timeline-gradient {
-    position: absolute;
-    bottom: 2px;
-    height: 14px;
   }
   .igs-timeline-tick {
     position: absolute;

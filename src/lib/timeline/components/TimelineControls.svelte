@@ -126,23 +126,6 @@
     {/if}
   </span>
 
-  <!-- Activity gradient toggle -->
-  <button
-    class="flex items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-gray-200/50 transition-colors cursor-pointer"
-    aria-pressed={$ConfigStore.showActivityGradient}
-    title={$ConfigStore.showActivityGradient ? 'Hide activity gradient' : 'Show activity gradient'}
-    onclick={() =>
-      ConfigStore.update((c) => ({ ...c, showActivityGradient: !c.showActivityGradient }))}
-  >
-    <span class="text-[11px] text-gray-600">stopped</span>
-    <div
-      class="w-10 h-1.5 rounded-sm"
-      class:opacity-40={!$ConfigStore.showActivityGradient}
-      style="background: linear-gradient(to right, rgba(0,0,0,0.1), rgba(0,0,0,0.4))"
-    ></div>
-    <span class="text-[11px] text-gray-600">moving</span>
-  </button>
-
   <!-- Time display -->
   <div class="flex items-center gap-1 font-mono text-sm">
     <span
