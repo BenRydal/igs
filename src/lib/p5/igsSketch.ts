@@ -204,7 +204,6 @@ export const igsSketch: SketchFn<IgsSketchExt> = (p5) => {
 
     // Export exactly what the movement drawing shows, using its own filtering.
     const drawMovement = new DrawMovement(p5, new DrawUtils(p5))
-    drawMovement.cacheEnabledCodes()
     const segments = drawMovement.visibleSegments(user.dataTrail)
     const [startTimes, endTimes] = segmentsToIntervals(
       user.dataTrail,

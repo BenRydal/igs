@@ -2,6 +2,7 @@ import { timelineV2Store } from '../timeline/store'
 import { drawState } from './draw-state'
 import { setHoveredConversation, clearHoveredConversation } from '../../stores/interactionStore'
 import { MIN_RECT_SIZE, MAX_RECT_SIZE } from './draw-utils'
+import { DrawFilter } from './draw-filter'
 
 /**
  * Draws conversation rectangles with level-of-detail:
@@ -11,6 +12,10 @@ import { MIN_RECT_SIZE, MAX_RECT_SIZE } from './draw-utils'
  * Supports two modes for aggregated clusters:
  * - Striped: Multiple speakers shown as proportional vertical stripes
  * - Single color: Each speaker's clusters drawn separately
+ *
+ * Which turns show is decided by DrawFilter, the same rules the movement
+ * drawing uses, so a turn shows exactly when the path point it sits on does.
+ * Turns are filtered before clustering, so a cluster holds only visible turns.
  */
 
 const TAIL_HEIGHT = 8
@@ -31,6 +36,12 @@ const MIN_TEXT_FOR_SCALING = 100 // Prevents tiny clusters from appearing huge
 /** @typedef {MergedPoint[]} Cluster */
 /** @typedef {{ speaker: string, color: string, textLength: number, proportion: number }} SpeakerProportion */
 
+/**
+ * Total speech length of a cluster.
+ * @param {Cluster} cluster
+ */
+const textLengthOf = (cluster) => cluster.reduce((sum, p) => sum + p.point.speech.length, 0)
+
 export class DrawConversation {
   /**
    * @param {IgsP5} sketch
@@ -41,6 +52,7 @@ export class DrawConversation {
     this.drawUtils = drawUtils
     this.is3D = false
     this.translateZoom = 0
+    this.filter = new DrawFilter(sketch)
   }
 
   static clearHoverState() {
@@ -53,6 +65,7 @@ export class DrawConversation {
   drawAllConversations(mergedPoints) {
     if (!drawState.config.showConversationRects) return
 
+    this.filter.cacheEnabledCodes()
     this.is3D = this.sk.handle3D.getIs3DMode()
     if (this.is3D) {
       this.translateZoom = Math.abs(this.sk.handle3D.getCurTranslatePos().zoom)
@@ -69,15 +82,35 @@ export class DrawConversation {
     }
   }
 
+  // --- Filtering ---
+
+  /**
+   * The turns that pass the search box and every active filter, in order.
+   *
+   * @param {MergedPoint[]} mergedPoints
+   * @returns {MergedPoint[]}
+   */
+  visibleTurns(mergedPoints) {
+    const state = timelineV2Store.getState()
+    const mask = this.filter.activeMask()
+    return mergedPoints.filter(
+      ({ point }) =>
+        this.isValidPoint(point) &&
+        this.filter.pointPasses(
+          point,
+          this.drawUtils.getScaledConversationPos(point),
+          this.drawUtils.isStopped(point.stopLength),
+          { state, mask }
+        )
+    )
+  }
+
   // --- Detailed view (zoomed in) ---
 
   /** @param {MergedPoint[]} mergedPoints */
   drawDetailed(mergedPoints) {
-    for (const { point, speaker, color } of mergedPoints) {
-      if (!this.isValidPoint(point)) continue
-
+    for (const { point, speaker, color } of this.visibleTurns(mergedPoints)) {
       const pos = this.drawUtils.getScaledConversationPos(point)
-      if (!this.drawUtils.isVisible(point, pos, point.stopLength)) continue
 
       const time = point.time ?? 0
       const jitterX = ((time * 7) % JITTER_AMOUNT) - JITTER_AMOUNT / 2
@@ -115,26 +148,26 @@ export class DrawConversation {
 
   /** @param {MergedPoint[]} mergedPoints */
   drawAggregated(mergedPoints) {
-    // Compute combined clusters with text lengths (used for max calculation and possibly drawing)
-    const combinedStats = this.clusterPoints(mergedPoints, true).map((cluster) => ({
-      cluster,
-      textLength: cluster.reduce((sum, p) => sum + p.point.speech.length, 0),
-    }))
-    const maxTextLength = Math.max(...combinedStats.map((c) => c.textLength), MIN_TEXT_FOR_SCALING)
+    // Sizes scale against clusters of every turn the search matches, not just
+    // the visible ones, so a cluster keeps its size as filters change.
+    const maxTextLength = Math.max(
+      ...this.clusterPoints(mergedPoints, true).map(textLengthOf),
+      MIN_TEXT_FOR_SCALING
+    )
 
-    // Use combined clusters if stripes enabled, otherwise re-cluster with speaker breaks
-    const clusterStats = drawState.config.showSpeakerStripes
-      ? combinedStats
-      : this.clusterPoints(mergedPoints, false).map((cluster) => ({
-          cluster,
-          textLength: cluster.reduce((sum, p) => sum + p.point.speech.length, 0),
-        }))
+    // Only visible turns are clustered and drawn, so a cluster's size, stripes,
+    // colour and hover list reflect what is shown. Clusters split by speaker
+    // unless stripes are on.
+    const clusters = this.clusterPoints(
+      this.visibleTurns(mergedPoints),
+      drawState.config.showSpeakerStripes
+    )
 
-    for (const { cluster, textLength } of clusterStats) {
+    for (const cluster of clusters) {
+      const textLength = textLengthOf(cluster)
       const first = cluster[0],
         last = cluster[cluster.length - 1]
       const pos = this.drawUtils.getScaledConversationPos(first.point)
-      if (!this.drawUtils.isVisible(first.point, pos, first.point.stopLength)) continue
 
       const endPos = this.drawUtils.getScaledConversationPos(last.point)
       const size = this.sk.map(textLength, 0, maxTextLength, MIN_RECT_SIZE, MAX_RECT_SIZE)
