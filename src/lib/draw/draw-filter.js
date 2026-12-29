@@ -122,23 +122,25 @@ export class DrawFilter {
   }
 
   /**
-   * One point against every check, for callers that don't work in segments
-   * (the conversation drawing). Pass the mask from activeMask when testing many
-   * points, so it is resolved once rather than per point.
+   * A per-point test of every check, for callers that don't work in segments
+   * (the conversation drawing). The time window and selector are resolved
+   * once, here, so make one per frame and reuse it for every point.
    *
-   * @param {DataPoint} point
-   * @param {SharedPos} pos
-   * @param {boolean} isStopped
-   * @param {{ state?: TimelineState, mask?: ((pos: SharedPos) => boolean) | null }} [options]
+   * @param {TimelineState} [state]
+   * @returns {(point: DataPoint, pos: SharedPos, isStopped: boolean) => boolean}
    */
-  pointPasses(point, pos, isStopped, options = {}) {
-    const state = options.state ?? timelineV2Store.getState()
-    const mask = options.mask !== undefined ? options.mask : this.activeMask()
-    const t = point.time ?? 0
+  pointFilter(state = timelineV2Store.getState()) {
     const { startTime, endTime } = this.visibleTimeRange(state)
-    if (t < startTime || t > endTime) return false
-    if (!this.passesCodes(point.codes)) return false
-    if (!this.passesStopFilter(isStopped)) return false
-    return mask === null || mask(pos)
+    const mask = this.activeMask()
+    return (point, pos, isStopped) => {
+      const t = point.time ?? 0
+      return (
+        t >= startTime &&
+        t <= endTime &&
+        this.passesCodes(point.codes) &&
+        this.passesStopFilter(isStopped) &&
+        (mask === null || mask(pos))
+      )
+    }
   }
 }

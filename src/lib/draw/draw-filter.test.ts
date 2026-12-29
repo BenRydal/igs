@@ -114,51 +114,51 @@ describe('DrawFilter.passesStopFilter', () => {
   })
 })
 
-describe('DrawFilter.pointPasses — time', () => {
+describe('DrawFilter.pointFilter — time', () => {
   const filter = () => new DrawFilter(fakeSketch())
 
   it('includes both ends of the view', () => {
-    expect(filter().pointPasses(pt(10), INSIDE, false, { state: state(10, 20) })).toBe(true)
-    expect(filter().pointPasses(pt(20), INSIDE, false, { state: state(10, 20) })).toBe(true)
+    expect(filter().pointFilter(state(10, 20))(pt(10), INSIDE, false)).toBe(true)
+    expect(filter().pointFilter(state(10, 20))(pt(20), INSIDE, false)).toBe(true)
   })
 
   it('excludes points outside the view', () => {
-    expect(filter().pointPasses(pt(9), INSIDE, false, { state: state(10, 20) })).toBe(false)
-    expect(filter().pointPasses(pt(21), INSIDE, false, { state: state(10, 20) })).toBe(false)
+    expect(filter().pointFilter(state(10, 20))(pt(9), INSIDE, false)).toBe(false)
+    expect(filter().pointFilter(state(10, 20))(pt(21), INSIDE, false)).toBe(false)
   })
 
   it('stops at the playhead during playback, including a point exactly on it', () => {
     setMode('playing-animation')
     const playing = state(0, 100, 40)
-    expect(filter().pointPasses(pt(40), INSIDE, false, { state: playing })).toBe(true)
-    expect(filter().pointPasses(pt(41), INSIDE, false, { state: playing })).toBe(false)
+    expect(filter().pointFilter(playing)(pt(40), INSIDE, false)).toBe(true)
+    expect(filter().pointFilter(playing)(pt(41), INSIDE, false)).toBe(false)
   })
 
   it('ignores the playhead when stopped', () => {
-    expect(filter().pointPasses(pt(90), INSIDE, false, { state: state(0, 100, 40) })).toBe(true)
+    expect(filter().pointFilter(state(0, 100, 40))(pt(90), INSIDE, false)).toBe(true)
   })
 })
 
-describe('DrawFilter.pointPasses — codes', () => {
+describe('DrawFilter.pointFilter — codes', () => {
   it('drops a point whose codes are all disabled', () => {
     const filter = new DrawFilter(fakeSketch())
     filter.enabledCodes = new Set(['a'])
-    expect(filter.pointPasses(pt(5, ['b']), INSIDE, false, { state: FULL })).toBe(false)
-    expect(filter.pointPasses(pt(5, ['a']), INSIDE, false, { state: FULL })).toBe(true)
+    expect(filter.pointFilter(FULL)(pt(5, ['b']), INSIDE, false)).toBe(false)
+    expect(filter.pointFilter(FULL)(pt(5, ['a']), INSIDE, false)).toBe(true)
   })
 
   it('drops an uncoded point when the "no codes" entry is off', () => {
     const filter = new DrawFilter(fakeSketch())
     filter.noCodesEnabled = false
-    expect(filter.pointPasses(pt(5), INSIDE, false, { state: FULL })).toBe(false)
+    expect(filter.pointFilter(FULL)(pt(5), INSIDE, false)).toBe(false)
   })
 })
 
 // Every case where the old conversation filter, which let the first active
 // filter win, disagreed with the movement drawing.
-describe('DrawFilter.pointPasses — segment filter and selector together', () => {
+describe('DrawFilter.pointFilter — segment filter and selector together', () => {
   const passes = (pos: ReturnType<typeof at>, isStopped: boolean, is3D = false) =>
-    new DrawFilter(fakeSketch(is3D)).pointPasses(pt(5), pos, isStopped, { state: FULL })
+    new DrawFilter(fakeSketch(is3D)).pointFilter(FULL)(pt(5), pos, isStopped)
 
   it('stops + circle: stopped points inside the circle', () => {
     ConfigStore.set({ ...initialConfig, stopsToggle: true, circleToggle: true })
@@ -187,9 +187,10 @@ describe('DrawFilter.pointPasses — segment filter and selector together', () =
     expect(passes(OUTSIDE_X, false, true)).toBe(false)
   })
 
-  it('uses a mask passed in rather than resolving its own', () => {
+  it('resolves the selector once, when made', () => {
     ConfigStore.set({ ...initialConfig, circleToggle: true })
-    const filter = new DrawFilter(fakeSketch())
-    expect(filter.pointPasses(pt(5), OUTSIDE_X, false, { state: FULL, mask: null })).toBe(true)
+    const passes = new DrawFilter(fakeSketch()).pointFilter(FULL)
+    ConfigStore.set({ ...initialConfig })
+    expect(passes(pt(5), OUTSIDE_X, false)).toBe(false)
   })
 })

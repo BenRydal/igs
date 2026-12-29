@@ -85,33 +85,32 @@ export class DrawConversation {
   // --- Filtering ---
 
   /**
-   * The turns that pass the search box and every active filter, in order.
+   * The turns that pass the search box and every active filter, in order,
+   * each with its scaled position so callers need not work it out again.
    *
    * @param {MergedPoint[]} mergedPoints
-   * @returns {MergedPoint[]}
+   * @returns {(MergedPoint & { pos: ConversationPos })[]}
    */
   visibleTurns(mergedPoints) {
-    const state = timelineV2Store.getState()
-    const mask = this.filter.activeMask()
-    return mergedPoints.filter(
-      ({ point }) =>
-        this.isValidPoint(point) &&
-        this.filter.pointPasses(
-          point,
-          this.drawUtils.getScaledConversationPos(point),
-          this.drawUtils.isStopped(point.stopLength),
-          { state, mask }
-        )
-    )
+    const passes = this.filter.pointFilter()
+    /** @type {(MergedPoint & { pos: ConversationPos })[]} */
+    const turns = []
+    for (const merged of mergedPoints) {
+      const { point } = merged
+      if (!this.isValidPoint(point)) continue
+      const pos = this.drawUtils.getScaledConversationPos(point)
+      if (passes(point, pos, this.drawUtils.isStopped(point.stopLength))) {
+        turns.push({ ...merged, pos })
+      }
+    }
+    return turns
   }
 
   // --- Detailed view (zoomed in) ---
 
   /** @param {MergedPoint[]} mergedPoints */
   drawDetailed(mergedPoints) {
-    for (const { point, speaker, color } of this.visibleTurns(mergedPoints)) {
-      const pos = this.drawUtils.getScaledConversationPos(point)
-
+    for (const { point, speaker, color, pos } of this.visibleTurns(mergedPoints)) {
       const time = point.time ?? 0
       const jitterX = ((time * 7) % JITTER_AMOUNT) - JITTER_AMOUNT / 2
       const jitterY = ((time * 13) % JITTER_AMOUNT) - JITTER_AMOUNT / 2
