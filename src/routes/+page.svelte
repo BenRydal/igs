@@ -1144,7 +1144,7 @@
         <li>
           <button onclick={() => p5Instance?.saveCodeFile()} class="flex items-center gap-2">
             {@render icon(MdCloudDownload)}
-            Download codes
+            Export selection as code
           </button>
         </li>
         <li>

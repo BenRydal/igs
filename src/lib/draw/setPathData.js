@@ -117,40 +117,4 @@ export class SetPathData {
 
     return merged
   }
-
-  /** @param {DataPoint[]} dataTrail */
-  getCodeFileArrays(dataTrail) {
-    if (dataTrail.length < 2) {
-      console.error('dataTrail must contain at least two elements.')
-      return [[], []]
-    }
-
-    const startTimes = []
-    const endTimes = []
-    let recording = false
-
-    for (let i = 1; i < dataTrail.length; i++) {
-      const point = dataTrail[i]
-      const augmented = this.drawUtils.createAugmentPoint(this.sk.PLAN, point, point.time ?? 0)
-      const visible = this.drawUtils.isVisible(
-        augmented.point,
-        augmented.pos,
-        augmented.point.stopLength
-      )
-
-      if (visible && !recording) {
-        recording = true
-        startTimes.push(point.time ?? 0)
-      } else if (!visible && recording) {
-        recording = false
-        endTimes.push(dataTrail[i - 1].time ?? 0)
-      }
-
-      if (i === dataTrail.length - 1 && recording) {
-        endTimes.push(point.time ?? 0)
-      }
-    }
-
-    return [startTimes, endTimes]
-  }
 }

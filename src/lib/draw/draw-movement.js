@@ -18,6 +18,42 @@ import { getPathLod, lowerBound } from './path-lod'
  */
 /** @typedef {import('../timeline/types').TimelineState} TimelineState */
 
+/**
+ * Turn drawn segments into code-file intervals.
+ *
+ * Touching segments are joined first: the drawing splits a run wherever codes
+ * or stopped-state change, but a code file only cares whether the path is
+ * shown. Each point stands for the time until the next point, so a run of
+ * points a..b covers [time(a), time(b + 1)]. A run ending at the last point
+ * ends at that point. Ends are clamped to maxEnd, and empty intervals are
+ * dropped.
+ *
+ * @param {DataPoint[]} dataTrail
+ * @param {Segment[]} segments
+ * @param {number} [maxEnd]
+ * @returns {[number[], number[]]} start times and end times
+ */
+export function segmentsToIntervals(dataTrail, segments, maxEnd = Infinity) {
+  /** @type {number[]} */
+  const startTimes = []
+  /** @type {number[]} */
+  const endTimes = []
+  /** @param {number} i */
+  const time = (i) => dataTrail[i].time ?? 0
+  for (let i = 0; i < segments.length; i++) {
+    const first = segments[i].start
+    while (i + 1 < segments.length && segments[i + 1].start === segments[i].end + 1) i++
+    const last = segments[i].end
+    const start = time(first)
+    const end = Math.min(time(Math.min(last + 1, dataTrail.length - 1)), maxEnd)
+    if (end > start) {
+      startTimes.push(start)
+      endTimes.push(end)
+    }
+  }
+  return [startTimes, endTimes]
+}
+
 export class DrawMovement {
   // Static constants
   static LARGEST_STOP_PIXEL_SIZE = 50
@@ -215,19 +251,27 @@ export class DrawMovement {
     if (dataTrail.length === 0) return
 
     this.sk.strokeCap(this.sk.SQUARE)
-
-    const range = this.resolveDrawRange(dataTrail, timelineV2Store.getState())
-    if (range === null) return
-
-    let segments = this.computeSegmentsInRange(dataTrail, range.startIdx, range.endIdx).filter(
-      (segment) => this.isSegmentDrawn(segment)
-    )
-
-    const mask = this.activeMask()
-    if (mask !== null) segments = this.subdivideByMask(dataTrail, segments, mask)
-
+    const segments = this.visibleSegments(dataTrail)
     if (segments.length === 0) return
     this.drawSegments(dataTrail, segments)
+  }
+
+  /**
+   * The runs of the trail that pass every active filter: what setDraw draws,
+   * and what a code-file export saves. Reads the code list cached by
+   * cacheEnabledCodes, so call that first.
+   *
+   * @param {DataPoint[]} dataTrail
+   * @returns {Segment[]}
+   */
+  visibleSegments(dataTrail) {
+    const range = this.resolveDrawRange(dataTrail, timelineV2Store.getState())
+    if (range === null) return []
+    const segments = this.computeSegmentsInRange(dataTrail, range.startIdx, range.endIdx).filter(
+      (segment) => this.isSegmentDrawn(segment)
+    )
+    const mask = this.activeMask()
+    return mask === null ? segments : this.subdivideByMask(dataTrail, segments, mask)
   }
 
   /**

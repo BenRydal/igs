@@ -428,9 +428,9 @@ const settingsActions: AppAction[] = [
   },
   {
     id: 'download-codes',
-    label: 'Download Codes',
-    description: 'Download the current code data file',
-    keywords: ['download', 'export', 'codes', 'save'],
+    label: 'Export Selection as Code',
+    description: 'Save the part of the path you can see now as a code file',
+    keywords: ['download', 'export', 'codes', 'save', 'selection'],
     icon: '💾',
     category: 'settings',
     shortcut: { key: 'S', modifiers: { shift: true, meta: true }, preventDefault: true },

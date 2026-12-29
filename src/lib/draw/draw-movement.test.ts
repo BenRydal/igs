@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect } from 'vitest'
-import { DrawMovement } from './draw-movement.js'
+import { DrawMovement, segmentsToIntervals } from './draw-movement.js'
 import { DataPoint } from '../../models/dataPoint.js'
 import { readFileSync } from 'node:fs'
 import { buildPathLod, quantizeScales, type ViewScales } from './path-lod'
@@ -31,6 +31,49 @@ const pt = (time: number, stopLength = 0, codes: string[] = []) => {
   point.codes = codes
   return point
 }
+
+describe('segmentsToIntervals', () => {
+  const trail = [pt(0), pt(1), pt(2), pt(3), pt(4), pt(5)]
+  const seg = (start: number, end: number) => ({ start, end, isStopped: false, codes: [] })
+
+  it("runs to the next point's time", () => {
+    expect(segmentsToIntervals(trail, [seg(1, 2)])).toEqual([[1], [3]])
+  })
+
+  it('includes the first point', () => {
+    expect(segmentsToIntervals(trail, [seg(0, 1)])).toEqual([[0], [2]])
+  })
+
+  it('ends a run reaching the last point at that point', () => {
+    expect(segmentsToIntervals(trail, [seg(3, 5)])).toEqual([[3], [5]])
+  })
+
+  it('drops a lone last point', () => {
+    expect(segmentsToIntervals(trail, [seg(5, 5)])).toEqual([[], []])
+  })
+
+  it('joins touching segments', () => {
+    expect(segmentsToIntervals(trail, [seg(0, 1), seg(2, 3)])).toEqual([[0], [4]])
+  })
+
+  it('keeps separate runs separate', () => {
+    expect(segmentsToIntervals(trail, [seg(0, 1), seg(3, 3)])).toEqual([
+      [0, 3],
+      [2, 4],
+    ])
+  })
+
+  it('clamps ends to maxEnd', () => {
+    expect(segmentsToIntervals(trail, [seg(0, 1), seg(3, 4)], 3.5)).toEqual([
+      [0, 3],
+      [2, 3.5],
+    ])
+  })
+
+  it('returns empty arrays for no segments', () => {
+    expect(segmentsToIntervals(trail, [])).toEqual([[], []])
+  })
+})
 
 describe('DrawMovement.findTimeIndex', () => {
   const dm = drawMovement()

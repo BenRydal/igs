@@ -1,18 +1,3 @@
-import Papa from 'papaparse'
-
-/**
- * Generate a CSV string from parallel arrays of start and end times.
- */
-export function generateCodeCSV(startTimes: number[], endTimes: number[]): string {
-  if (startTimes.length !== endTimes.length) {
-    throw new Error(
-      `generateCodeCSV: startTimes length (${startTimes.length}) !== endTimes length (${endTimes.length})`
-    )
-  }
-  const rows = startTimes.map((start, i) => ({ start, end: endTimes[i] }))
-  return Papa.unparse(rows)
-}
-
 /**
  * Trigger a browser file download with the given content.
  */
