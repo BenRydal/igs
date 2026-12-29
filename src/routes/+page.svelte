@@ -319,7 +319,7 @@
 
   function isTabAvailable(tab: RailTab): boolean {
     if (tab === 'select') return !is3DMode
-    if (tab === 'codes') return $ConfigStore.dataHasCodes
+    if (tab === 'codes') return $CodeStore.length > 0
     return true
   }
 
@@ -527,7 +527,6 @@
     // Use history-tracked function for store clearing
     clearAllDataWithHistory()
 
-    core.codeData = []
     core.movementData = []
     core.conversationData = []
     resetGPS()
@@ -535,7 +534,6 @@
 
     ConfigStore.update((config) => ({
       ...config,
-      dataHasCodes: false,
       isPathColorMode: false,
       maxStopLength: 0,
     }))
@@ -577,22 +575,11 @@
   }
 
   function clearCodeData() {
+    // Emptying the code ranges re-stamps every point, so no labels are left.
     clearCodes()
-    core.codeData = []
-    UserStore.update((users) =>
-      users.map((user) => {
-        user.dataTrail = user.dataTrail.map((dataPoint) => {
-          dataPoint.codes = []
-          return dataPoint
-        })
-        user.revision = nextRevision()
-        return user
-      })
-    )
 
     ConfigStore.update((currentConfig) => ({
       ...currentConfig,
-      dataHasCodes: false,
       isPathColorMode: false,
     }))
     p5Instance?.loop()
@@ -1243,7 +1230,7 @@
           items={[
             { id: 'data', label: RAIL_LABELS.data, icon: dataIcon },
             { id: 'people', label: RAIL_LABELS.people, icon: peopleIcon },
-            ...($ConfigStore.dataHasCodes
+            ...($CodeStore.length > 0
               ? [{ id: 'codes', label: RAIL_LABELS.codes, icon: codesIcon }]
               : []),
             { id: 'talk', label: RAIL_LABELS.talk, icon: talkIcon },

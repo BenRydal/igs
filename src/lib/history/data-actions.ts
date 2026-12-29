@@ -1,6 +1,7 @@
 import { get } from 'svelte/store'
 import UserStore from '../../stores/userStore'
 import CodeStore from '../../stores/codeStore'
+import CodeIntervalStore, { setCodeIntervals } from '../../stores/codeIntervalStore'
 import { historyStore } from '../../stores/historyStore'
 import { deepClone } from './deep-clone'
 
@@ -17,8 +18,8 @@ import { deepClone } from './deep-clone'
  * identity stays private.
  *
  * Known limit: operations that mutate DataPoints in place without going through
- * history — clearConversationData, clearCodeData, transcript edits — are not
- * captured by any snapshot, and with shared references they can also be observed
+ * history — clearConversationData, transcript edits — are not captured by any
+ * snapshot, and with shared references they can also be observed
  * through one. Reaching that needs an undo, then such a mutation, then a redo
  * and a second undo.
  */
@@ -37,19 +38,31 @@ export function clearUsers(): void {
 }
 
 /**
- * Clear all codes with undo
+ * Clear all codes with undo.
+ *
+ * Clears both the code list and the code time ranges. Emptying the ranges
+ * re-stamps every point (see codeIntervalStore), so no point keeps a label,
+ * and restoring them on undo puts every label back.
  */
 export function clearCodes(): void {
   const before = deepClone(get(CodeStore))
-  if (before.length === 0) return
+  const intervalsBefore = deepClone(get(CodeIntervalStore))
+  if (before.length === 0 && intervalsBefore.length === 0) return
 
   CodeStore.set([])
+  setCodeIntervals([])
 
   historyStore.push({
     actionType: 'data.clear',
     actionLabel: 'Cleared codes',
-    undo: () => CodeStore.set(deepClone(before)),
-    redo: () => CodeStore.set([]),
+    undo: () => {
+      CodeStore.set(deepClone(before))
+      setCodeIntervals(deepClone(intervalsBefore))
+    },
+    redo: () => {
+      CodeStore.set([])
+      setCodeIntervals([])
+    },
   })
 }
 
@@ -57,15 +70,19 @@ export function clearCodes(): void {
  * Clear all data with undo
  */
 export function clearAllData(): void {
-  // Users share structurally; see clearUsers. Codes are a handful of small
-  // plain objects, so they keep the deep clone.
+  // Users share structurally; see clearUsers. Codes and their time ranges are
+  // small arrays of plain objects, so they keep the deep clone.
   const usersBefore = get(UserStore)
   const codesBefore = deepClone(get(CodeStore))
+  const intervalsBefore = deepClone(get(CodeIntervalStore))
 
-  if (usersBefore.length === 0 && codesBefore.length === 0) return
+  if (usersBefore.length === 0 && codesBefore.length === 0 && intervalsBefore.length === 0) return
 
+  // Users go first on the way out and come back first on undo, so the ranges
+  // re-stamp nobody on clear and everybody on restore.
   UserStore.set([])
   CodeStore.set([])
+  setCodeIntervals([])
 
   historyStore.push({
     actionType: 'data.clear',
@@ -73,10 +90,12 @@ export function clearAllData(): void {
     undo: () => {
       UserStore.set([...usersBefore])
       CodeStore.set(deepClone(codesBefore))
+      setCodeIntervals(deepClone(intervalsBefore))
     },
     redo: () => {
       UserStore.set([])
       CodeStore.set([])
+      setCodeIntervals([])
     },
   })
 }

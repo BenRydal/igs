@@ -15,7 +15,7 @@ import type {
   CsvRow,
   PapaParseResult,
   MovementDataFile,
-  CodeEntry,
+  CodeInterval,
   ExampleId,
   ExampleSelectEvent,
 } from './types.js'
@@ -26,6 +26,11 @@ import { USER_COLORS } from '../constants/index.js'
 
 import UserStore from '../../stores/userStore'
 import CodeStore from '../../stores/codeStore.js'
+import CodeIntervalStore, {
+  addCodeIntervals,
+  setCodeIntervals,
+} from '../../stores/codeIntervalStore'
+import { stampCodes } from '../codes/stamp-codes'
 import { timelineV2Store } from '../timeline/store'
 import ConfigStore, { initialConfig } from '../../stores/configStore.js'
 import VideoStore, { loadVideo, reset as resetVideo } from '../../stores/videoStore'
@@ -51,7 +56,6 @@ const SHORT_RECORDING_SECONDS = 90
 export class Core {
   sketch: IgsP5
   coreUtils: CoreUtils
-  codeData: CodeEntry[] = []
   conversationData: ConversationRow[] | null = null
   movementData: MovementDataFile[] = []
   gpsMovementData: { fileName: string; gpsData: { time: number; lat: number; lng: number }[] }[] =
@@ -145,12 +149,12 @@ export class Core {
     this.movementData = []
     this.gpsMovementData = []
     this.conversationData = null
-    this.codeData = []
     UserStore.set([])
     CodeStore.set([])
+    setCodeIntervals([])
     resetGPS()
     resetVideo()
-    ConfigStore.update((store) => ({ ...store, maxStopLength: 0, dataHasCodes: false }))
+    ConfigStore.update((store) => ({ ...store, maxStopLength: 0 }))
     const selectedValue = event.target.value as ExampleId
     const selectedExample = getExampleDataset(selectedValue)
     if (selectedExample) {
@@ -581,6 +585,7 @@ export class Core {
    * Called after processing any data type to ensure consistent state
    */
   private finalizeUserData(): void {
+    const intervals = get(CodeIntervalStore)
     UserStore.update((currentUsers) => {
       const users = [...currentUsers]
       users.forEach((user) => {
@@ -590,7 +595,7 @@ export class Core {
         // and conversation insert all binary-search this array.
         user.dataTrail.sort((a, b) => (a.time ?? 0) - (b.time ?? 0))
         this.updateStopValues(user.dataTrail)
-        this.updateCodeValues(user.dataTrail)
+        stampCodes(user.dataTrail, intervals)
         user.revision = nextRevision() // invalidate derived-data caches
       })
       return users
@@ -833,26 +838,29 @@ export class Core {
 
   updateUsersForSingleCodes = (csvData: SingleCodeRow[], fileName: string): void => {
     const codeName = fileName.replace(/\.[^/.]+$/, '').toLowerCase()
-    const uniqueCodes = [codeName]
+    const intervals: CodeInterval[] = []
 
     csvData.forEach((row) => {
       if (!this.coreUtils.codeRowForType(row)) return
-      this.codeData.push({ code: codeName, startTime: row.start, endTime: row.end })
+      intervals.push({ code: codeName, startTime: row.start, endTime: row.end })
     })
 
-    this.updateCodeStore(uniqueCodes)
+    this.updateCodeStore([codeName])
+    addCodeIntervals(intervals)
   }
 
   updateUsersForMultiCodes = (csvData: MultiCodeRow[]): void => {
     const uniqueCodes: string[] = []
+    const intervals: CodeInterval[] = []
 
     csvData.forEach((row) => {
       if (!this.coreUtils.multiCodeRowForType(row)) return
       const code = row.code.toLowerCase()
       if (!uniqueCodes.includes(code)) uniqueCodes.push(code)
-      this.codeData.push({ code, startTime: row.start, endTime: row.end })
+      intervals.push({ code, startTime: row.start, endTime: row.end })
     })
     this.updateCodeStore(uniqueCodes)
+    addCodeIntervals(intervals)
   }
 
   updateTimelineValues = () => {
@@ -869,74 +877,6 @@ export class Core {
     if (maxEndTime > 0) {
       timelineV2Store.initialize(maxEndTime, 0)
     }
-  }
-
-  updateCodeValues = (dataPoints: DataPoint[]) => {
-    dataPoints.forEach((dataPoint) => {
-      dataPoint.codes = []
-    })
-
-    this.codeData.forEach((codeEntry) => {
-      const { code, startTime, endTime } = codeEntry
-      this.updateDataTrailSegmentsWithCodes(dataPoints, code, startTime, endTime)
-    })
-  }
-
-  updateDataTrailSegmentsWithCodes = (
-    dataPoints: DataPoint[],
-    code: string,
-    startTime: number,
-    endTime: number
-  ) => {
-    // Both boundaries come from a binary search, so stamping the whole code list
-    // costs O(codes x log points) rather than a full trail scan per code entry.
-    // updateCodeValues runs from finalizeUserData, which sorts the trail first,
-    // so it is ordered here.
-    const startIndex = this.firstIndexAtOrAfter(dataPoints, startTime)
-    const endIndex = this.lastIndexAtOrBefore(dataPoints, endTime)
-
-    if (startIndex === -1 || endIndex === -1) return
-
-    // Update datapoints FROM the start and TO the end time to include the code
-    for (let i = startIndex; i <= endIndex; i++) {
-      if (!dataPoints[i].codes.includes(code)) {
-        dataPoints[i].codes.push(code)
-      }
-    }
-  }
-
-  /**
-   * First index whose time is at or after `time`, or -1 if there is none.
-   *
-   * The search runs on `time ?? 0`, matching how finalizeUserData sorts, then
-   * steps over any null-time points at the boundary so a null-time point is
-   * never the index returned. Finalized trails hold no null times, so that step
-   * is normally a no-op.
-   */
-  private firstIndexAtOrAfter(dataPoints: DataPoint[], time: number): number {
-    let low = 0
-    let high = dataPoints.length
-    while (low < high) {
-      const mid = (low + high) >>> 1
-      if ((dataPoints[mid].time ?? 0) >= time) high = mid
-      else low = mid + 1
-    }
-    while (low < dataPoints.length && dataPoints[low].time === null) low++
-    return low === dataPoints.length ? -1 : low
-  }
-
-  /** Last index whose time is at or before `time`, or -1 if there is none. */
-  private lastIndexAtOrBefore(dataPoints: DataPoint[], time: number): number {
-    let low = 0
-    let high = dataPoints.length
-    while (low < high) {
-      const mid = (low + high) >>> 1
-      if ((dataPoints[mid].time ?? 0) <= time) low = mid + 1
-      else high = mid
-    }
-    let index = low - 1
-    while (index >= 0 && dataPoints[index].time === null) index--
-    return index
   }
 
   updateCodeStore = (uniqueCodes: string[]) => {
@@ -956,7 +896,5 @@ export class Core {
 
       return [...currentEntries, ...newEntries]
     })
-
-    ConfigStore.update((currentConfig) => ({ ...currentConfig, dataHasCodes: true }))
   }
 }

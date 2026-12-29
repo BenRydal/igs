@@ -2,7 +2,6 @@ import { writable } from 'svelte/store'
 
 export interface ConfigStoreState {
   isPathColorMode: boolean
-  dataHasCodes: boolean
   circleToggle: boolean
   sliceToggle: boolean
   movementToggle: boolean
@@ -45,7 +44,6 @@ export type ConfigStoreType = ConfigStoreState
 
 export const initialConfig: ConfigStoreState = {
   isPathColorMode: false,
-  dataHasCodes: false,
   circleToggle: false,
   sliceToggle: false,
   movementToggle: false,
