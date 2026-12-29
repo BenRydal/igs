@@ -195,7 +195,8 @@
   const loadedData = $derived.by<DataKind[]>(() => {
     const users = $UserStore
     const speakers = users.filter((u) => u.conversationIsLoaded).length
-    const codes = $CodeStore.length
+    // 'no codes' is the switch for uncoded points, not a loaded code.
+    const codes = $CodeStore.filter((c) => c.code !== 'no codes').length
     const videoType = $VideoStore.source.type
     const isGPS = $GPSStore.isGPSMode
 
