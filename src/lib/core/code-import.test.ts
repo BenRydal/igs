@@ -7,7 +7,7 @@ import CodeStore from '../../stores/codeStore'
 import { setCodeIntervals } from '../../stores/codeIntervalStore'
 import ConfigStore, { initialConfig } from '../../stores/configStore'
 import { historyStore } from '../../stores/historyStore'
-import { clearAllData, clearCodes } from '../history/data-actions'
+import { clearAllData, clearCodes, clearUsers } from '../history/data-actions'
 import type { IgsP5 } from '../p5/igs-p5'
 
 // End-to-end tests for code files: load movement, load codes, and check the
@@ -155,5 +155,18 @@ describe('clearing all data', () => {
     await remounted.processResultsData(movement(4), 'cam')
 
     expect(codesOf('cam')).toEqual([[], [], [], []])
+  })
+})
+
+describe('clearing movement data', () => {
+  it('gives restored people the codes loaded while they were cleared', async () => {
+    const core = newCore()
+    await core.processResultsData(movement(4), 'ana')
+
+    clearUsers()
+    await core.processResultsData(singleCode([[1, 2]]), 'talk.csv')
+    historyStore.undo()
+
+    expect(codesOf('ana')).toEqual([[], ['talk'], ['talk'], []])
   })
 })

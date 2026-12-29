@@ -1,7 +1,7 @@
 import { get } from 'svelte/store'
 import UserStore from '../../stores/userStore'
 import CodeStore from '../../stores/codeStore'
-import CodeIntervalStore, { setCodeIntervals } from '../../stores/codeIntervalStore'
+import CodeIntervalStore, { setCodeIntervals, stampUsers } from '../../stores/codeIntervalStore'
 import { historyStore } from '../../stores/historyStore'
 import { deepClone } from './deep-clone'
 
@@ -11,7 +11,9 @@ import { deepClone } from './deep-clone'
  * The snapshot shares its User objects, and with them their dataTrails, rather
  * than deep-cloning. That is sound because this action only replaces the store's
  * array: no User and no DataPoint is touched, so putting the same objects back
- * is an exact undo. It also matters — clearAllData is on the path of every
+ * is an exact undo. The one exception is each point's code labels, which are
+ * derived from the code ranges and so are re-stamped on undo rather than
+ * restored as they were. It also matters — clearAllData is on the path of every
  * dataset switch, and at full movement resolution a deep clone is tens of
  * megabytes, held for up to history's 50 entries, with structuredClone blocking
  * the main thread each time. The array itself is copied so the store's own array
@@ -32,7 +34,12 @@ export function clearUsers(): void {
   historyStore.push({
     actionType: 'data.clear',
     actionLabel: 'Cleared movement data',
-    undo: () => UserStore.set([...before]),
+    undo: () => {
+      // The code ranges may have changed while the users were gone, e.g. a code
+      // file loaded with nobody to stamp, so rebuild their labels on the way back.
+      stampUsers(before)
+      UserStore.set([...before])
+    },
     redo: () => UserStore.set([]),
   })
 }
