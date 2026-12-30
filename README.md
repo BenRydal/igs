@@ -81,6 +81,8 @@ IGS accepts CSV files with the following formats:
 | **Codes (multi)**   | `code, start, end`    | `teaching, 0, 30`          |
 | **Codes (single)**  | `start, end`          | `0, 30` (filename = code)  |
 
+Codes apply to everyone. To code one person, name a multi-code file after their movement file plus `-codes`: `Teacher-codes.csv` labels only `Teacher.csv`. If nobody by that name is loaded, the file labels everyone. This is how [Mondrian Transcription](https://mondrian.interactiongeography.org) names the code files it exports.
+
 You can also load:
 
 - **GPX/KML files** for GPS tracks (must contain timestamps)

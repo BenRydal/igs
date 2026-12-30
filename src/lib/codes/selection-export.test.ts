@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import Papa from 'papaparse'
 import {
+  describeSelection,
   generateCodeCSV,
   suggestCodeName,
   summarizeIntervals,
@@ -61,6 +62,15 @@ describe('suggestCodeName', () => {
 
   it('falls back to the parts when the name slugs to nothing', () => {
     expect(suggestCodeName('!!!', noFilters)).toBe('selection')
+  })
+})
+
+describe('describeSelection', () => {
+  it('names the filters without a person', () => {
+    expect(describeSelection({ ...noFilters, stopsToggle: true, sliceToggle: true })).toBe(
+      'stops-slice'
+    )
+    expect(describeSelection(noFilters)).toBe('selection')
   })
 })
 

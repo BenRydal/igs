@@ -21,16 +21,13 @@ import type {
 } from './types.js'
 
 import { DataPoint } from '../../models/dataPoint.js'
-import { User, nextRevision } from '../../models/user.js'
+import { User } from '../../models/user.js'
 import { USER_COLORS } from '../constants/index.js'
 
 import UserStore from '../../stores/userStore'
 import CodeStore from '../../stores/codeStore.js'
-import CodeIntervalStore, {
-  addCodeIntervals,
-  setCodeIntervals,
-} from '../../stores/codeIntervalStore'
-import { stampCodes } from '../codes/stamp-codes'
+import { addCodeIntervals, setCodeIntervals, stampUsers } from '../../stores/codeIntervalStore'
+import { personFromCodeFileName } from '../codes/code-file-name'
 import { timelineV2Store } from '../timeline/store'
 import ConfigStore, { initialConfig } from '../../stores/configStore.js'
 import VideoStore, { loadVideo, reset as resetVideo } from '../../stores/videoStore'
@@ -360,7 +357,7 @@ export class Core {
       this.movementData.push({ fileName, csvData: csvData as unknown as MovementRow[] })
       this.reProcessAllMovementData()
     } else if (this.coreUtils.testMulticode(results)) {
-      this.updateUsersForMultiCodes(csvData as unknown as MultiCodeRow[])
+      this.updateUsersForMultiCodes(csvData as unknown as MultiCodeRow[], fileName)
     } else if (this.coreUtils.testSingleCode(results)) {
       this.updateUsersForSingleCodes(csvData as unknown as SingleCodeRow[], fileName)
     } else if (this.coreUtils.testConversation(results)) {
@@ -585,7 +582,6 @@ export class Core {
    * Called after processing any data type to ensure consistent state
    */
   private finalizeUserData(): void {
-    const intervals = get(CodeIntervalStore)
     UserStore.update((currentUsers) => {
       const users = [...currentUsers]
       users.forEach((user) => {
@@ -595,9 +591,10 @@ export class Core {
         // and conversation insert all binary-search this array.
         user.dataTrail.sort((a, b) => (a.time ?? 0) - (b.time ?? 0))
         this.updateStopValues(user.dataTrail)
-        stampCodes(user.dataTrail, intervals)
-        user.revision = nextRevision() // invalidate derived-data caches
       })
+      // Stamps codes and bumps each revision to invalidate derived-data caches.
+      // After the loop: stamping needs sorted trails, and every user's name.
+      stampUsers(users)
       return users
     })
   }
@@ -849,15 +846,23 @@ export class Core {
     addCodeIntervals(intervals)
   }
 
-  updateUsersForMultiCodes = (csvData: MultiCodeRow[]): void => {
+  /**
+   * A file named `<person>-codes.csv` labels only that person (see
+   * code-file-name), or everyone while nobody of that name is loaded; any other
+   * multi-code file labels everyone.
+   */
+  updateUsersForMultiCodes = (csvData: MultiCodeRow[], fileName: string): void => {
     const uniqueCodes: string[] = []
     const intervals: CodeInterval[] = []
+    const person = personFromCodeFileName(fileName)
 
     csvData.forEach((row) => {
       if (!this.coreUtils.multiCodeRowForType(row)) return
       const code = row.code.toLowerCase()
       if (!uniqueCodes.includes(code)) uniqueCodes.push(code)
-      intervals.push({ code, startTime: row.start, endTime: row.end })
+      const interval: CodeInterval = { code, startTime: row.start, endTime: row.end }
+      if (person) interval.person = person
+      intervals.push(interval)
     })
     this.updateCodeStore(uniqueCodes)
     addCodeIntervals(intervals)

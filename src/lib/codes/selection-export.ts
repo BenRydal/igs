@@ -26,13 +26,13 @@ export type FilterToggles = Pick<
 >
 
 /**
- * A code name describing the current selection, e.g. 'teacher-stops-circle'.
+ * What the current filters select, e.g. 'stops-circle'.
  *
  * Parts combine the way the drawing combines filters: one of movement/stops
  * (movement wins), then one of circle/slice/highlight. 'selection' stands in
- * when no filter is on; the name is left out if it slugs to nothing.
+ * when no filter is on.
  */
-export function suggestCodeName(userName: string, toggles: FilterToggles): string {
+export function describeSelection(toggles: FilterToggles): string {
   const parts: string[] = []
   if (toggles.movementToggle) parts.push('movement')
   else if (toggles.stopsToggle) parts.push('stops')
@@ -40,12 +40,21 @@ export function suggestCodeName(userName: string, toggles: FilterToggles): strin
   else if (toggles.sliceToggle) parts.push('slice')
   else if (toggles.highlightToggle) parts.push('highlight')
   if (parts.length === 0) parts.push('selection')
+  return parts.join('-')
+}
 
+/**
+ * A code name describing the current selection, e.g. 'teacher-stops-circle':
+ * the person's name, slugged, then describeSelection. The name is left out if
+ * it slugs to nothing.
+ */
+export function suggestCodeName(userName: string, toggles: FilterToggles): string {
   const slug = userName
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-  return (slug ? [slug, ...parts] : parts).join('-')
+  const selection = describeSelection(toggles)
+  return slug ? `${slug}-${selection}` : selection
 }
 
 /** e.g. '3 intervals (1:05 total)'. */

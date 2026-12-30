@@ -11,7 +11,13 @@ import type { User } from '../../models/user'
 import { FloorPlan, SketchGUI, Handle3D, SetPathData } from '..'
 import { drawState } from '../draw/draw-state'
 import { downloadFile } from '../utils/download'
-import { generateCodeCSV, suggestCodeName, summarizeIntervals } from '../codes/selection-export'
+import {
+  describeSelection,
+  generateCodeCSV,
+  suggestCodeName,
+  summarizeIntervals,
+} from '../codes/selection-export'
+import { personCodeFileName } from '../codes/code-file-name'
 import { DrawMovement, segmentsToIntervals } from '../draw/draw-movement'
 import { DrawUtils } from '../draw/draw-utils'
 import type { IgsSketchExt } from './igs-p5'
@@ -218,7 +224,11 @@ export const igsSketch: SketchFn<IgsSketchExt> = (p5) => {
     }
 
     const codeName = suggestCodeName(user.name, drawState.config)
-    downloadFile(generateCodeCSV(codeName, startTimes, endTimes), `${codeName}.csv`)
+    // Named after the person so that loading it back labels only them.
+    downloadFile(
+      generateCodeCSV(codeName, startTimes, endTimes),
+      personCodeFileName(user.name, describeSelection(drawState.config))
+    )
 
     let message = `Saved code "${codeName}" for ${user.name}: ${summarizeIntervals(startTimes, endTimes)}.`
     const skipped = enabled.length - 1

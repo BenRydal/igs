@@ -8,6 +8,7 @@ import { setCodeIntervals } from '../../stores/codeIntervalStore'
 import ConfigStore, { initialConfig } from '../../stores/configStore'
 import { historyStore } from '../../stores/historyStore'
 import { clearAllData, clearCodes, clearUsers } from '../history/data-actions'
+import { setUserName } from '../history/user-actions'
 import type { IgsP5 } from '../p5/igs-p5'
 
 // End-to-end tests for code files: load movement, load codes, and check the
@@ -105,6 +106,110 @@ describe('loading code files', () => {
     expect(get(CodeStore)).toHaveLength(0)
     await core.processResultsData(singleCode([[0, 1]]), 'talk.csv')
     expect(get(CodeStore).length).toBeGreaterThan(0)
+  })
+})
+
+describe('code files for one person', () => {
+  it('labels only the person a -codes file is named after', async () => {
+    const core = newCore()
+    await core.processResultsData(movement(4), 'teacher')
+    await core.processResultsData(movement(4), 'student')
+    await core.processResultsData(multiCode([['Lecturing', 1, 2]]), 'teacher-codes')
+
+    expect(codesOf('teacher')).toEqual([[], ['lecturing'], ['lecturing'], []])
+    expect(codesOf('student')).toEqual([[], [], [], []])
+  })
+
+  it("keeps each person's codes apart, alongside a file for everyone", async () => {
+    const core = newCore()
+    await core.processResultsData(movement(4), 'teacher')
+    await core.processResultsData(movement(4), 'student')
+    await core.processResultsData(multiCode([['talk', 0, 1]]), 'teacher-codes')
+    await core.processResultsData(multiCode([['talk', 2, 3]]), 'student-codes')
+    await core.processResultsData(multiCode([['lesson', 3, 3]]), 'lesson plan')
+
+    expect(codesOf('teacher')).toEqual([['talk'], ['talk'], [], ['lesson']])
+    expect(codesOf('student')).toEqual([[], [], ['talk'], ['lesson', 'talk']])
+  })
+
+  it('labels everyone until the person loads, then only them', async () => {
+    const core = newCore()
+    await core.processResultsData(movement(3), 'student')
+    await core.processResultsData(multiCode([['talk', 1, 1]]), 'teacher-codes')
+    expect(codesOf('student')).toEqual([[], ['talk'], []])
+
+    await core.processResultsData(movement(3), 'teacher')
+    expect(codesOf('student')).toEqual([[], [], []])
+    expect(codesOf('teacher')).toEqual([[], ['talk'], []])
+  })
+
+  it('keeps labels per person through clearing movement and undo', async () => {
+    const core = newCore()
+    await core.processResultsData(movement(3), 'teacher')
+    await core.processResultsData(movement(3), 'student')
+    await core.processResultsData(multiCode([['talk', 1, 1]]), 'teacher-codes')
+
+    clearUsers()
+    historyStore.undo()
+
+    expect(codesOf('teacher')).toEqual([[], ['talk'], []])
+    expect(codesOf('student')).toEqual([[], [], []])
+  })
+})
+
+describe('renaming a person', () => {
+  it('takes their codes along, through later loads, undo and redo', async () => {
+    const core = newCore()
+    await core.processResultsData(movement(3), 'teacher')
+    await core.processResultsData(movement(3), 'student')
+    await core.processResultsData(multiCode([['talk', 1, 1]]), 'teacher-codes')
+
+    setUserName('teacher', 'Ms Lee')
+    // Any load re-stamps everyone; the codes must not spread once 'teacher' is gone.
+    await core.processResultsData(movement(3), 'cam')
+    expect(codesOf('Ms Lee')).toEqual([[], ['talk'], []])
+    expect(codesOf('student')).toEqual([[], [], []])
+    expect(codesOf('cam')).toEqual([[], [], []])
+
+    historyStore.undo()
+    expect(codesOf('teacher')).toEqual([[], ['talk'], []])
+    expect(codesOf('student')).toEqual([[], [], []])
+
+    historyStore.redo()
+    expect(codesOf('Ms Lee')).toEqual([[], ['talk'], []])
+    expect(codesOf('student')).toEqual([[], [], []])
+  })
+
+  it('keeps code files loaded after the rename through undo and redo', async () => {
+    const core = newCore()
+    await core.processResultsData(movement(3), 'teacher')
+    await core.processResultsData(movement(3), 'student')
+    await core.processResultsData(multiCode([['talk', 0, 0]]), 'teacher-codes')
+
+    setUserName('teacher', 'Ms Lee')
+    await core.processResultsData(multiCode([['lesson', 2, 2]]), 'lesson')
+    await core.processResultsData(multiCode([['walk', 1, 1]]), 'ms lee-codes')
+
+    historyStore.undo()
+    expect(codesOf('teacher')).toEqual([['talk'], ['walk'], ['lesson']])
+    // Nobody is called ms lee now, so that file labels everyone.
+    expect(codesOf('student')).toEqual([[], ['walk'], ['lesson']])
+
+    historyStore.redo()
+    expect(codesOf('Ms Lee')).toEqual([['talk'], ['walk'], ['lesson']])
+    expect(codesOf('student')).toEqual([[], [], ['lesson']])
+  })
+
+  it('gives them the codes of a file named after the new name', async () => {
+    const core = newCore()
+    await core.processResultsData(movement(3), 'path-1')
+    await core.processResultsData(movement(3), 'student')
+    await core.processResultsData(multiCode([['talk', 1, 1]]), 'teacher-codes')
+    expect(codesOf('student')).toEqual([[], ['talk'], []])
+
+    setUserName('path-1', 'Teacher')
+    expect(codesOf('Teacher')).toEqual([[], ['talk'], []])
+    expect(codesOf('student')).toEqual([[], [], []])
   })
 })
 

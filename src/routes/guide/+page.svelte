@@ -468,6 +468,19 @@
             </div>
           </div>
         </div>
+
+        <div class="card bg-base-200">
+          <div class="card-body">
+            <h3 class="font-semibold mb-2">Codes for one person</h3>
+            <p class="text-sm text-base-content/60">
+              Codes apply to everyone by default. To code one person, give a multi-code file their
+              movement file's name followed by <code>-codes</code>: <code>Teacher-codes.csv</code>
+              labels only <code>Teacher.csv</code>. Mondrian Transcription names the code files it
+              exports this way, and so does saving a code file from IGS. If nobody by that name is
+              loaded, the codes apply to everyone.
+            </p>
+          </div>
+        </div>
       </div>
     </section>
 

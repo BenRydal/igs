@@ -1,6 +1,6 @@
 import { get, writable, type Readable } from 'svelte/store'
 import type { CodeInterval } from '../lib/core/types'
-import { stampCodes } from '../lib/codes/stamp-codes'
+import { stampPeople } from '../lib/codes/stamp-codes'
 import { nextRevision, type User } from '../models/user'
 import UserStore from './userStore'
 
@@ -39,16 +39,16 @@ export function setCodeIntervals(intervals: CodeInterval[]): void {
 
 /**
  * Re-stamps the given users from the current ranges, bumping each revision so
- * the drawing caches rebuild. For putting users back from a history snapshot:
- * their labels date from when the snapshot was taken, and the ranges may have
- * changed since.
+ * the drawing caches rebuild. Pass every loaded user: a range for one person
+ * labels everyone when that person isn't among them (see stampPeople).
+ *
+ * Used whenever trails or ranges change, and for putting users back from a
+ * history snapshot: their labels date from when the snapshot was taken, and the
+ * ranges may have changed since.
  */
 export function stampUsers(users: readonly User[]): void {
-  const intervals = get(store)
-  for (const user of users) {
-    stampCodes(user.dataTrail, intervals)
-    user.revision = nextRevision()
-  }
+  stampPeople(users, get(store))
+  for (const user of users) user.revision = nextRevision()
 }
 
 /**

@@ -97,6 +97,12 @@ export interface CodeInterval {
   code: string
   startTime: number
   endTime: number
+  /**
+   * The person the range labels, lowercased, from a file named
+   * `<person>-codes.csv` (see code-file-name). Absent for a range that labels
+   * everyone.
+   */
+  person?: string
 }
 
 /**

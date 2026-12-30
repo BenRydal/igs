@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { DataPoint } from '../../models/dataPoint'
 import type { CodeInterval } from '../core/types'
-import { firstIndexAtOrAfter, lastIndexAtOrBefore, stampCodes } from './stamp-codes'
+import {
+  firstIndexAtOrAfter,
+  lastIndexAtOrBefore,
+  rangeKey,
+  renamePerson,
+  stampCodes,
+  stampPeople,
+} from './stamp-codes'
 
 const point = (time: number) => new DataPoint('', time, 0, 0)
 const trailAt = (...times: number[]) => times.map(point)
@@ -100,5 +107,71 @@ describe('stampCodes', () => {
     const trail: DataPoint[] = []
     stampCodes(trail, [interval('talk', 0, 10)])
     expect(trail).toEqual([])
+  })
+})
+
+describe('stampPeople', () => {
+  const person = (name: string) => ({ name, dataTrail: trailAt(0, 1, 2) })
+  const forPerson = (code: string, name: string): CodeInterval => ({
+    ...interval(code, 0, 2),
+    person: name,
+  })
+  const labels = (p: { dataTrail: DataPoint[] }) => p.dataTrail[1].codes
+
+  it("labels only a range's person", () => {
+    const people = [person('teacher'), person('student')]
+    stampPeople(people, [forPerson('lecturing', 'teacher')])
+    expect(labels(people[0])).toEqual(['lecturing'])
+    expect(labels(people[1])).toEqual([])
+  })
+
+  it('labels everyone from a range with no person', () => {
+    const people = [person('teacher'), person('student')]
+    stampPeople(people, [interval('lesson', 0, 2), forPerson('lecturing', 'teacher')])
+    expect(labels(people[0])).toEqual(['lesson', 'lecturing'])
+    expect(labels(people[1])).toEqual(['lesson'])
+  })
+
+  it('matches names ignoring case', () => {
+    const people = [person('Ms Lee'), person('student')]
+    stampPeople(people, [forPerson('lecturing', 'ms lee')])
+    expect(labels(people[0])).toEqual(['lecturing'])
+    expect(labels(people[1])).toEqual([])
+  })
+
+  it("labels everyone when the range's person isn't loaded", () => {
+    const people = [person('teacher'), person('student')]
+    stampPeople(people, [forPerson('lesson', 'plan')])
+    expect(labels(people[0])).toEqual(['lesson'])
+    expect(labels(people[1])).toEqual(['lesson'])
+  })
+})
+
+describe('renamePerson', () => {
+  const forPerson = (name?: string): CodeInterval => ({ ...interval('talk', 0, 1), person: name })
+  const keysOf = (...intervals: CodeInterval[]) => new Set(intervals.map(rangeKey))
+
+  it("moves only that person's ranges, lowercasing the new name", () => {
+    const teacher = forPerson('teacher')
+    const everyone = interval('lesson', 0, 1)
+    const renamed = renamePerson(
+      [teacher, forPerson('student'), everyone],
+      'Teacher',
+      'Ms Lee',
+      keysOf(teacher, everyone)
+    )
+    expect(renamed.map((i) => i.person)).toEqual(['ms lee', 'student', undefined])
+  })
+
+  it('moves only the ranges in `moved`', () => {
+    const early = forPerson('teacher')
+    const late: CodeInterval = { ...interval('talk', 5, 6), person: 'teacher' }
+    const renamed = renamePerson([early, late], 'teacher', 'ms lee', keysOf(early))
+    expect(renamed.map((i) => i.person)).toEqual(['ms lee', 'teacher'])
+  })
+
+  it('returns the same array when no range moves', () => {
+    const intervals = [forPerson('student')]
+    expect(renamePerson(intervals, 'teacher', 'ms lee', keysOf(...intervals))).toBe(intervals)
   })
 })
