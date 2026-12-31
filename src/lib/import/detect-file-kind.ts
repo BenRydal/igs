@@ -11,13 +11,7 @@
 import { getFileExtension } from '../validation/file-types'
 
 export type ImportKind =
-  | 'floorplan'
-  | 'movement'
-  | 'gps'
-  | 'conversation'
-  | 'codes'
-  | 'video'
-  | 'unknown'
+  'floorplan' | 'movement' | 'gps' | 'conversation' | 'codes' | 'video' | 'unknown'
 
 /** Classifies a CSV by its header line. Order matches Core.processResultsData:
  *  GPS, movement, codes (multi before single), then conversation. */

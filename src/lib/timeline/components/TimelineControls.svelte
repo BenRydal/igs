@@ -2,8 +2,8 @@
   import { timelineV2Store, isZoomed, zoomLevel } from '../store'
   import { isPlaying, togglePlayback, pause as pausePlayback } from '../../../stores/playbackStore'
   import ConfigStore from '../../../stores/configStore'
-  import { redrawCanvas } from '$lib/utils/p5'
-  import { setAnimationRate } from '$lib/history/config-actions'
+  import { redrawCanvas } from '#lib/utils/p5.ts'
+  import { setAnimationRate } from '#lib/history/config-actions.ts'
   import { SPEED_LABELS, speedIndexOf, stepSpeed } from '../constants'
 
   // MDI Icons
