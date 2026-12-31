@@ -228,16 +228,6 @@
     return { kind: 'icon' }
   }
 
-  /** Short, readable list of what an example contains. */
-  function exampleContents(entry: ExampleEntry): string[] {
-    return [
-      entry.videoId && 'Video',
-      entry.hasTranscript && 'Talk',
-      entry.hasCodes && 'Codes',
-      entry.isGPS && 'GPS',
-    ].filter((x): x is string => Boolean(x))
-  }
-
   /** What is loaded right now, for the "Your data" inventory. Every count is
    *  O(users) — deliberately not walking dataTrail, which runs to tens of
    *  thousands of points on the longer datasets. */
@@ -386,6 +376,13 @@
   let railWidth = $state(0)
   /** Set when the tour opens a panel, so its highlight lands on the final layout. */
   let instantPanel = $state(false)
+
+  /** Opens the Data panel, where the examples and loaded data are listed. */
+  function openDataPanel() {
+    instantPanel = false
+    activeTab = 'data'
+    lastTab = 'data'
+  }
 
   function handleRailSelect(id: string) {
     if (id === 'help') {
@@ -764,7 +761,7 @@
         <span class="text-sm font-medium truncate leading-snug">{entry.label}</span>
         <span class="text-xs opacity-60 truncate">
           {#if showCollection}{collectionLabel(entry.collection)} ·
-          {/if}{[entry.duration, ...exampleContents(entry)].join(' · ')}
+          {/if}{entry.duration}
         </span>
       </span>
       {#if isLoading}
@@ -1513,7 +1510,15 @@
   </div>
 {/if}
 
-<IgsInfoModal {isModalOpen} />
+<IgsInfoModal
+  {isModalOpen}
+  onLoadData={() => (showImportDialog = true)}
+  onLoadExample={(id) => {
+    // Open the Data panel too, so the example is shown among the others.
+    loadExample(id)
+    openDataPanel()
+  }}
+/>
 
 <OnboardingTour />
 
@@ -1524,6 +1529,7 @@
   context={importContext}
   onClose={() => (showImportDialog = false)}
   onImport={handleImportFiles}
+  onTryExample={openDataPanel}
 />
 
 <svelte:window

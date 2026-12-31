@@ -29,9 +29,11 @@
     context: ImportContext
     onClose: () => void
     onImport: (request: ImportRequest) => void | Promise<void>
+    /** Shows the examples instead, for someone without data of their own yet. */
+    onTryExample: () => void
   }
 
-  let { isOpen = false, context, onClose, onImport }: Props = $props()
+  let { isOpen = false, context, onClose, onImport, onTryExample }: Props = $props()
 
   // Track modal open state in the modal stack for p5 loop prevention
   $effect(() => {
@@ -460,6 +462,17 @@
             <p class="text-xs opacity-70 mr-auto flex items-center gap-1.5">
               {@render glyph(MdAlert, 'w-4 h-4 text-warning')}
               Add {missingRequired.map((r) => r.label.toLowerCase()).join(' and ')} to see paths.
+            </p>
+          {:else if context.kind !== 'user' && files.length === 0 && !youtubeId}
+            <p class="text-xs opacity-70 mr-auto">
+              Don't have data yet?
+              <button
+                class="link link-hover text-primary"
+                onclick={() => {
+                  handleClose()
+                  onTryExample()
+                }}>Try an example</button
+              >
             </p>
           {/if}
           <button class="btn btn-ghost btn-sm" onclick={handleClose}>Cancel</button>

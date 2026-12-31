@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { writable } from 'svelte/store'
+  import { writable, type Writable } from 'svelte/store'
   import { EXAMPLE_DATASETS } from '$lib/core/example-datasets'
   import { onMount, onDestroy } from 'svelte'
   import MdRoute from '~icons/mdi/routes'
@@ -13,11 +13,19 @@
   import MdShieldLock from '~icons/mdi/shield-lock-outline'
   import MdGithub from '~icons/mdi/github'
   import MdCite from '~icons/mdi/school-outline'
+  import MdUpload from '~icons/mdi/tray-arrow-up'
 
   const CITATION =
     'Shapiro, B. R., Silvis, D., & Hall, R. (2025). Visualization as theory and experience: interactive qualitative data visualization for the learning sciences. Journal of the Learning Sciences, 34(5), 840–871.'
 
-  let { isModalOpen = writable(false) } = $props()
+  interface Props {
+    isModalOpen?: Writable<boolean>
+    /** Opens the file import dialog. */
+    onLoadData: () => void
+    onLoadExample: (id: string) => void
+  }
+
+  let { isModalOpen = writable(false), onLoadData, onLoadExample }: Props = $props()
 
   /** Durations come from EXAMPLE_DATASETS. Thumbnails are specific to this
    *  modal, as is `title` where a dataset label reads as ambiguous without the
@@ -41,7 +49,7 @@
 
   function loadExample(exampleId: string) {
     closeModal()
-    window.dispatchEvent(new CustomEvent('igs:load-example', { detail: { value: exampleId } }))
+    onLoadExample(exampleId)
   }
 
   function closeModal() {
@@ -96,7 +104,13 @@
       </div>
 
       <!-- Example cards -->
-      <p class="text-base text-gray-500 text-center mb-4 uppercase tracking-wide">Try an example</p>
+      <div class="flex justify-center mb-5">
+        <p
+          class="inline-flex items-center gap-2 rounded-full bg-primary/10 text-primary font-semibold px-5 py-2 text-base"
+        >
+          Start slicing with an example
+        </p>
+      </div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
         {#each examples as example (example.id)}
           <button
@@ -122,8 +136,22 @@
         {/each}
       </div>
 
+      <!-- Or load your own data -->
+      <div class="text-center mb-8">
+        <p class="text-sm text-gray-400 uppercase tracking-wide mb-2">or</p>
+        <button
+          onclick={() => {
+            closeModal()
+            onLoadData()
+          }}
+          class="btn btn-primary btn-lg gap-2"
+        >
+          <MdUpload class="text-xl" /> Load Your Data
+        </button>
+      </div>
+
       <!-- Secondary actions -->
-      <div class="flex flex-wrap justify-center gap-3 mb-4">
+      <div class="flex flex-wrap justify-center gap-3 mb-8">
         <button
           onclick={() => {
             closeModal()
@@ -146,11 +174,6 @@
         <a href="https://forms.gle/M1gvdgSvdH9yXAABA" target="_blank" class="btn btn-ghost gap-1.5">
           <MdMessage class="text-lg" /> Feedback
         </a>
-      </div>
-
-      <!-- Start button -->
-      <div class="text-center mb-8">
-        <button onclick={closeModal} class="btn btn-primary btn-lg">Start Slicing</button>
       </div>
 
       <!-- Footer -->
