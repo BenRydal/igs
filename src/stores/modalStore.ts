@@ -6,6 +6,7 @@ export type ModalId =
   | 'help'
   | 'commandPalette'
   | 'fileImport'
+  | 'confirmExampleSwitch'
   | 'shortcuts'
 
 export interface ModalState {
