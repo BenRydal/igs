@@ -1,15 +1,19 @@
 <script lang="ts">
   import { onMount, onDestroy, type Component } from 'svelte'
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-  import { Z_INDEX } from '$lib/styles/z-index'
-  import { formatFileSize, getFileSizeLimit } from '$lib/validation/rules'
-  import { SUPPORTED_EXTENSIONS, ACCEPT_STRING, getFileExtension } from '$lib/validation/file-types'
-  import { detectFileKind, type ImportKind } from '$lib/import/detect-file-kind'
-  import { isZipFile, readZip, ZipImportError } from '$lib/import/zip'
-  import type { ImportContext, ImportRequest } from '$lib/import/types'
+  import { Z_INDEX } from '#lib/styles/z-index.ts'
+  import { formatFileSize, getFileSizeLimit } from '#lib/validation/rules.ts'
+  import {
+    SUPPORTED_EXTENSIONS,
+    ACCEPT_STRING,
+    getFileExtension,
+  } from '#lib/validation/file-types.ts'
+  import { detectFileKind, type ImportKind } from '#lib/import/detect-file-kind.ts'
+  import { isZipFile, readZip, ZipImportError } from '#lib/import/zip.ts'
+  import type { ImportContext, ImportRequest } from '#lib/import/types.ts'
   import { toastStore } from '../../../stores/toastStore'
   import { openModal, closeModal } from '../../../stores/modalStore'
-  import { parseYouTubeUrl } from '$lib/video/video-service'
+  import { parseYouTubeUrl } from '#lib/video/video-service.ts'
 
   import MdClose from '~icons/mdi/close'
   import MdUpload from '~icons/mdi/tray-arrow-up'
@@ -340,9 +344,9 @@
           <h3 id="import-title" class="font-semibold text-lg">Load your data</h3>
           <p class="text-sm opacity-60 mt-0.5">
             Files are read in your browser and never uploaded.
-            <a href="/guide" target="_blank" class="link link-hover text-primary"
-              >Data format guide</a
-            >
+            <a href="/guide" target="_blank" class="link link-hover text-primary">
+              Data format guide
+            </a>
           </p>
         </div>
         <button class="btn btn-circle btn-sm btn-ghost" onclick={handleClose} aria-label="Close">
@@ -375,9 +379,9 @@
             <span class="font-medium">
               {isDragOver ? 'Drop to add' : 'Drop files here or click to browse'}
             </span>
-            <span class="text-xs opacity-60"
-              >CSV, PNG, JPG, GPX, KML, MP4, or a ZIP of them — select several at once</span
-            >
+            <span class="text-xs opacity-60">
+              CSV, PNG, JPG, GPX, KML, MP4, or a ZIP of them — select several at once
+            </span>
           </button>
           <input
             bind:this={fileInput}
@@ -472,9 +476,9 @@
                 <div class="min-w-0 flex-1">
                   <p class="text-sm font-medium flex items-baseline gap-1.5">
                     {row.label}
-                    {#if !row.required}<span class="text-[11px] font-normal opacity-50"
-                        >optional</span
-                      >{/if}
+                    {#if !row.required}<span class="text-[11px] font-normal opacity-50">
+                        optional
+                      </span>{/if}
                   </p>
                   <p class="text-xs {done ? 'text-success' : 'opacity-60'}">
                     {done ? row.status : row.hint}
@@ -531,8 +535,10 @@
                 onclick={() => {
                   handleClose()
                   onTryExample()
-                }}>Try an example</button
+                }}
               >
+                Try an example
+              </button>
             </p>
           {/if}
           <button class="btn btn-ghost btn-sm" onclick={handleClose}>Cancel</button>

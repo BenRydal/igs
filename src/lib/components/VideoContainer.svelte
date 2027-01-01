@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { browser } from '$app/environment'
+  import { browser } from '$app/env'
   import { DraggableWindow } from 'svelte-p5-components'
   import VideoStore from '../../stores/videoStore'
   import { isPlayingVideo } from '../../stores/playbackStore'

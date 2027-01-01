@@ -9,7 +9,7 @@
     type Entity,
   } from 'svelte-p5-components'
 
-  import type { IgsP5 } from '$lib/p5/igs-p5'
+  import type { IgsP5 } from '#lib/p5/igs-p5.ts'
   import MdHelpOutline from '~icons/mdi/help-circle-outline'
   import MdKeyboard from '~icons/mdi/keyboard'
   import MdCloudDownload from '~icons/mdi/cloud-download'
@@ -49,7 +49,7 @@
   import { nextRevision, type User } from '../models/user'
   import UserStore from '../stores/userStore'
   import P5Store from '../stores/p5Store'
-  import { rotateFloorplan } from '$lib/utils/p5'
+  import { rotateFloorplan } from '#lib/utils/p5.ts'
   import VideoStore, {
     toggleVisibility,
     reset as resetVideo,
@@ -59,14 +59,14 @@
   import GPSStore, { resetGPS } from '../stores/gpsStore'
   import { openModal, closeModal } from '../stores/modalStore'
   import { onVideoVisibilityChange, pause as pausePlayback } from '../stores/playbackStore'
-  import VideoContainer from '$lib/components/VideoContainer.svelte'
-  import SplitScreenVideo from '$lib/components/SplitScreenVideo.svelte'
-  import TranscriptPanel from '$lib/components/TranscriptPanel.svelte'
-  import ConversationTooltip from '$lib/components/ConversationTooltip.svelte'
-  import SpaceTimeTooltip from '$lib/components/SpaceTimeTooltip.svelte'
-  import AxesIndicator from '$lib/components/AxesIndicator.svelte'
+  import VideoContainer from '#lib/components/VideoContainer.svelte'
+  import SplitScreenVideo from '#lib/components/SplitScreenVideo.svelte'
+  import TranscriptPanel from '#lib/components/TranscriptPanel.svelte'
+  import ConversationTooltip from '#lib/components/ConversationTooltip.svelte'
+  import SpaceTimeTooltip from '#lib/components/SpaceTimeTooltip.svelte'
+  import AxesIndicator from '#lib/components/AxesIndicator.svelte'
 
-  import { Core } from '$lib'
+  import { Core } from '#lib'
   import {
     EXAMPLE_DATASETS,
     EXAMPLE_COLLECTIONS,
@@ -74,46 +74,46 @@
     VISIBLE_EXAMPLES,
     type CollectionId,
     type ExampleEntry,
-  } from '$lib/core/example-datasets'
-  import type { ExampleSelectEvent } from '$lib/core/types'
-  import { igsSketch } from '$lib/p5/igsSketch'
+  } from '#lib/core/example-datasets.ts'
+  import type { ExampleSelectEvent } from '#lib/core/types.ts'
+  import { igsSketch } from '#lib/p5/igsSketch.ts'
   import { writable } from 'svelte/store'
   import { onMount, tick, flushSync, type Component, type Snippet } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
-  import IconButton from '$lib/components/IconButton.svelte'
-  import IgsInfoModal from '$lib/components/IGSInfoModal.svelte'
-  import { TimelineContainer } from '$lib/timeline'
-  import DataPointTable from '$lib/components/DataPointTable.svelte'
-  import ModeIndicator from '$lib/components/ModeIndicator.svelte'
-  import { OnboardingTour, shouldShowTour } from '$lib/tour'
-  import DataImporter from '$lib/components/import/DataImporter.svelte'
-  import type { ImportContext, ImportRequest } from '$lib/import/types'
-  import { sortFilesForImport, isFloorPlanFile } from '$lib/import/detect-file-kind'
-  import MapStyleSelector from '$lib/components/MapStyleSelector.svelte'
-  import CodesPanel from '$lib/components/CodesPanel.svelte'
-  import TimelineControls from '$lib/timeline/components/TimelineControls.svelte'
-  import { capitalizeFirstLetter, capitalizeEachWord } from '$lib/utils/string'
-  import { Z_INDEX } from '$lib/styles/z-index'
+  import IconButton from '#lib/components/IconButton.svelte'
+  import IgsInfoModal from '#lib/components/IGSInfoModal.svelte'
+  import { TimelineContainer } from '#lib/timeline/index.ts'
+  import DataPointTable from '#lib/components/DataPointTable.svelte'
+  import ModeIndicator from '#lib/components/ModeIndicator.svelte'
+  import { OnboardingTour, shouldShowTour } from '#lib/tour/index.ts'
+  import DataImporter from '#lib/components/import/DataImporter.svelte'
+  import type { ImportContext, ImportRequest } from '#lib/import/types.ts'
+  import { sortFilesForImport, isFloorPlanFile } from '#lib/import/detect-file-kind.ts'
+  import MapStyleSelector from '#lib/components/MapStyleSelector.svelte'
+  import CodesPanel from '#lib/components/CodesPanel.svelte'
+  import TimelineControls from '#lib/timeline/components/TimelineControls.svelte'
+  import { capitalizeFirstLetter, capitalizeEachWord } from '#lib/utils/string.ts'
+  import { Z_INDEX } from '#lib/styles/z-index.ts'
 
   import CodeStore from '../stores/codeStore'
   import ConfigStore from '../stores/configStore'
   import type { ConfigStoreType } from '../stores/configStore'
-  import { timelineV2Store } from '$lib/timeline/store'
-  import { formatTime, parseTime } from '$lib/timeline/utils'
+  import { timelineV2Store } from '#lib/timeline/store.ts'
+  import { formatTime, parseTime } from '#lib/timeline/utils.ts'
   import { initialConfig } from '../stores/configStore'
-  import { setSelectorSize, setSlicerSize } from '$lib/history/config-actions'
+  import { setSelectorSize, setSlicerSize } from '#lib/history/config-actions.ts'
   import {
     toggleUserVisibility as toggleUserVisibilityAction,
     toggleUserEnabled,
     toggleUserConversationEnabled,
     setUserName,
     createUserColorDrag,
-  } from '$lib/history/user-actions'
+  } from '#lib/history/user-actions.ts'
   import {
     clearUsers,
     clearCodes,
     clearAllData as clearAllDataWithHistory,
-  } from '$lib/history/data-actions'
+  } from '#lib/history/data-actions.ts'
 
   // Boolean config keys: what the toggle handlers may flip
   type ToggleKey = {
@@ -830,9 +830,9 @@
           <li class="flex items-center gap-2 rounded-lg px-1.5 py-1 text-sm">
             <span class="w-4 h-4 shrink-0 {loaded ? '' : 'opacity-30'}"><kind.icon /></span>
             <span class="flex-1 truncate {loaded ? '' : 'opacity-40'}">{kind.label}</span>
-            <span class="text-xs truncate max-w-[45%] {loaded ? 'opacity-60' : 'opacity-35'}"
-              >{loaded ? kind.detail : kind.key === 'floorplan' ? 'Needed' : 'None'}</span
-            >
+            <span class="text-xs truncate max-w-[45%] {loaded ? 'opacity-60' : 'opacity-35'}">
+              {loaded ? kind.detail : kind.key === 'floorplan' ? 'Needed' : 'None'}
+            </span>
             {#if kind.clear}
               <button
                 class="btn btn-ghost btn-xs btn-square shrink-0"
@@ -1223,9 +1223,9 @@
     {#snippet top()}
       <div class="navbar min-h-16 bg-[#ffffff] relative">
         <div class="flex-1 min-w-0 px-2 flex items-center gap-4">
-          <a class="text-2xl font-bold text-black italic" href="https://interactiongeography.org"
-            >IGS</a
-          >
+          <a class="text-2xl font-bold text-black italic" href="https://interactiongeography.org">
+            IGS
+          </a>
           {#if selectedExample}
             <span class="truncate text-sm opacity-70" title={selectedExample.label}>
               <span class="opacity-60">Example ·</span>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { writable, type Writable } from 'svelte/store'
-  import { EXAMPLE_DATASETS } from '$lib/core/example-datasets'
+  import { EXAMPLE_DATASETS } from '#lib/core/example-datasets.ts'
   import { onMount, onDestroy } from 'svelte'
   import MdRoute from '~icons/mdi/routes'
   import MdChat from '~icons/mdi/chat-outline'
@@ -82,8 +82,10 @@
       <button
         onclick={closeModal}
         class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 text-2xl leading-none cursor-pointer"
-        aria-label="Close">&times;</button
+        aria-label="Close"
       >
+        &times;
+      </button>
 
       <!-- Header -->
       <div class="text-center mb-6">
@@ -210,9 +212,9 @@
         </div>
         <p class="text-center mt-3">
           Designed by
-          <a href="https://www.benrydal.com" target="_blank" class="hover:underline"
-            >Ben Rydal Shapiro</a
-          >
+          <a href="https://www.benrydal.com" target="_blank" class="hover:underline">
+            Ben Rydal Shapiro
+          </a>
           and
           <a href="https://www.edwinzhao.com" target="_blank" class="hover:underline">Edwin Zhao</a>
         </p>

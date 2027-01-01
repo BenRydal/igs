@@ -4,7 +4,7 @@
   import { timelineV2Store } from '../store'
   import { TimelineRenderer } from '../rendering/renderer'
   import type { HitTarget, TimelineState } from '../types'
-  import { redrawCanvas } from '$lib/utils/p5'
+  import { redrawCanvas } from '#lib/utils/p5.ts'
   import VideoStore, { requestSeek } from '../../../stores/videoStore'
   import { PLAYHEAD_HIT_TOLERANCE } from '../constants'
 
