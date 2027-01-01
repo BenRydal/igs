@@ -1245,8 +1245,8 @@
           <IconButton
             id="btn-toggle-3d"
             icon={Md3DRotation}
-            label="Space-time"
-            tooltip="Toggle 2D/3D"
+            label={is3DMode ? '3D' : '2D'}
+            tooltip={is3DMode ? 'Switch to 2D view' : 'Switch to 3D space-time view'}
             onclick={() => {
               p5Instance?.handle3D.update()
               is3DMode = p5Instance?.handle3D.getIs3DMode() ?? is3DMode
