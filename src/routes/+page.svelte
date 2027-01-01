@@ -99,6 +99,7 @@
   import ConfigStore from '../stores/configStore'
   import type { ConfigStoreType } from '../stores/configStore'
   import { timelineV2Store } from '$lib/timeline/store'
+  import { formatTime, parseTime } from '$lib/timeline/utils'
   import { initialConfig } from '../stores/configStore'
   import { setSelectorSize, setSlicerSize } from '$lib/history/config-actions'
   import {
@@ -1163,15 +1164,17 @@
         (e) => handleConfigChange('stopStrokeWeight', parseInt(e.currentTarget.value))
       )}
       <div class="flex flex-col gap-1">
-        <label for="inputSeconds" class="text-xs">End time (seconds)</label>
+        <label for="inputEndTime" class="text-xs">End time (h:mm:ss)</label>
         <input
-          id="inputSeconds"
+          id="inputEndTime"
           type="text"
-          inputmode="numeric"
-          bind:value={timelineEndTime}
-          oninput={(e) => {
-            let value = parseInt(e.currentTarget.value.replace(/\D/g, '')) || 0
-            timelineV2Store.initialize(value, 0)
+          placeholder="h:mm:ss"
+          value={formatTime(timelineEndTime)}
+          onchange={(e) => {
+            const seconds = parseTime(e.currentTarget.value)
+            if (seconds !== null) timelineV2Store.initialize(seconds, 0)
+            // Normalise the display (or revert invalid input)
+            e.currentTarget.value = formatTime(seconds ?? timelineEndTime)
           }}
           class="input input-bordered input-sm"
         />

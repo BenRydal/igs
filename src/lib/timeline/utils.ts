@@ -49,6 +49,19 @@ export function formatTime(seconds: number, format: 'hms' | 'ms' | 'seconds' = '
 }
 
 /**
+ * Parse a user-entered time: plain seconds ("90"), M:SS ("1:30") or H:MM:SS ("1:00:30").
+ * Returns null if the input is not a valid time.
+ */
+export function parseTime(input: string): number | null {
+  const parts = input.trim().split(':')
+  if (parts.length > 3 || parts.some((p) => !/^\d+$/.test(p))) return null
+  const nums = parts.map(Number)
+  // Every field after the first is a 0-59 minutes/seconds field
+  if (nums.slice(1).some((n) => n >= 60)) return null
+  return nums.reduce((total, n) => total * 60 + n, 0)
+}
+
+/**
  * Calculate nice grid interval for time axis
  * Returns interval in seconds that produces readable labels
  */
