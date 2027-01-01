@@ -31,8 +31,8 @@
   import MdMuseum from '~icons/mdi/bank'
   import MdTeacher from '~icons/mdi/human-male-board'
   import MdWalk from '~icons/mdi/walk'
-  import MdVideo from '~icons/mdi/video-vintage'
-  import MdShapeOutline from '~icons/mdi/shape-outline'
+  import MdSchoolDesk from '~icons/mdi/chair-school'
+  import MdChild from '~icons/mdi/human-child'
   import MdBasketball from '~icons/mdi/basketball'
   import MdMagnify from '~icons/mdi/magnify'
   import MdMapMarkerPath from '~icons/mdi/map-marker-path'
@@ -160,11 +160,11 @@
    *  free of UI imports. */
   const collectionIcons: Record<CollectionId, Component> = {
     sports: MdBasketball,
-    timss: MdVideo,
+    timss: MdSchoolDesk,
     tau: MdTeacher,
     tours: MdWalk,
     museums: MdMuseum,
-    other: MdShapeOutline,
+    elementary: MdChild,
   }
 
   let exampleFilter = $state('')

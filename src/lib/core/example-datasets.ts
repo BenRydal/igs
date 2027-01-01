@@ -15,7 +15,7 @@
 /** A collection groups datasets by where they came from. Membership is
  *  exclusive: every dataset belongs to exactly one, so the picker lists each
  *  under a single heading without filing anything twice. */
-export type CollectionId = 'sports' | 'timss' | 'tau' | 'tours' | 'museums' | 'other'
+export type CollectionId = 'sports' | 'timss' | 'tau' | 'tours' | 'museums' | 'elementary'
 
 export interface Collection {
   id: CollectionId
@@ -27,15 +27,15 @@ export interface Collection {
 /** Display order in the picker. */
 export const COLLECTIONS: readonly Collection[] = [
   { id: 'sports', label: 'Sports' },
+  { id: 'museums', label: 'Museum Visits', description: 'A family of five visiting a museum' },
+  { id: 'elementary', label: 'Elementary School Lessons' },
   {
     id: 'timss',
-    label: 'Secondary Classroom Lessons',
+    label: 'Middle School Lessons',
     description: 'From the TIMSS 1999 Video Study',
   },
-  { id: 'tau', label: 'AP Math Lessons', description: 'From the TAU project' },
+  { id: 'tau', label: 'High School AP Math Lessons', description: 'From the TAU project' },
   { id: 'tours', label: 'Walking Tours', description: 'People making and taking walking tours' },
-  { id: 'museums', label: 'Museum Visits', description: 'A family of five visiting a museum' },
-  { id: 'other', label: 'Other Examples' },
 ] as const
 
 export interface ExampleDataset {
@@ -84,7 +84,7 @@ export const EXAMPLE_DATASETS: Record<string, ExampleDataset> = {
   },
   'example-4': {
     label: '3rd Grade Numbers Discussion',
-    collection: 'other',
+    collection: 'elementary',
     files: [
       'cassandra.csv',
       'mei.csv',
