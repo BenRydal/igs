@@ -951,15 +951,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sveltejs/adapter-vercel@npm:^5.4.5":
-  version: 5.6.3
-  resolution: "@sveltejs/adapter-vercel@npm:5.6.3"
+"@sveltejs/adapter-vercel@npm:^7.0.5":
+  version: 7.0.5
+  resolution: "@sveltejs/adapter-vercel@npm:7.0.5"
   dependencies:
-    "@vercel/nft": "npm:^0.29.2"
-    esbuild: "npm:^0.24.0"
+    "@vercel/nft": "npm:^1.10.2"
   peerDependencies:
-    "@sveltejs/kit": ^2.4.0
-  checksum: 10c0/10fd5cf3ce61ca1efc1b8236b78ffd38cd98da942831781da27c756cac33340e49110e90baf15a3fddec4d5dff92a40466469169fabc78ea6850a1985598d5c1
+    "@sveltejs/kit": ^3.0.0-next.0
+  checksum: 10c0/ccdf96b994fe0288a9bfc413af9261e5d1458a3bbc79cd7a1030781327e923f22728752b9f44981b7c3e330751d9ea98346c55b6ebdfc275838578ede0f8409c
   languageName: node
   linkType: hard
 
@@ -1419,9 +1418,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@vercel/nft@npm:^0.29.2":
-  version: 0.29.2
-  resolution: "@vercel/nft@npm:0.29.2"
+"@vercel/nft@npm:^1.10.2":
+  version: 1.11.23
+  resolution: "@vercel/nft@npm:1.11.23"
   dependencies:
     "@mapbox/node-pre-gyp": "npm:^2.0.0"
     "@rollup/pluginutils": "npm:^5.1.3"
@@ -1430,14 +1429,14 @@ __metadata:
     async-sema: "npm:^3.1.1"
     bindings: "npm:^1.4.0"
     estree-walker: "npm:2.0.2"
-    glob: "npm:^10.4.5"
+    glob: "npm:^14.0.7"
     graceful-fs: "npm:^4.2.9"
     node-gyp-build: "npm:^4.2.2"
-    picomatch: "npm:^4.0.2"
+    picomatch: "npm:^4.0.4"
     resolve-from: "npm:^5.0.0"
   bin:
     nft: out/cli.js
-  checksum: 10c0/3f1e3d3d2565e6e4ac191fc4f9b9b9676959de82165d6ae789410c5c0df058802f2ff9221ac325857ddc1f11f30509c73e01c43f0a91b56371d595a2eab5205f
+  checksum: 10c0/c6013f4cf6ae95bbc66a6e81bf35f1fbd2d56acf670f34acf3a81597ebac77c9ab413cc6a2ed5e9328428a23079d0caff198892718b74ce3ea14aa5f83bd4041
   languageName: node
   linkType: hard
 
@@ -2515,7 +2514,7 @@ __metadata:
     "@floating-ui/dom": "npm:^1.7.4"
     "@iconify-json/mdi": "npm:^1.2.3"
     "@sveltejs/adapter-auto": "npm:^3.3.1"
-    "@sveltejs/adapter-vercel": "npm:^5.4.5"
+    "@sveltejs/adapter-vercel": "npm:^7.0.5"
     "@sveltejs/kit": "npm:^2.9.0"
     "@sveltejs/vite-plugin-svelte": "npm:^5.0.0"
     "@tailwindcss/vite": "npm:^4.0.0"
