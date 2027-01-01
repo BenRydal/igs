@@ -2309,6 +2309,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"fflate@npm:^0.8.2":
+  version: 0.8.4
+  resolution: "fflate@npm:0.8.4"
+  checksum: 10c0/3153e13bf21afc3456eead0e895d12d964bfd89e36e67e2be1fb4197835b0618ef4f606049b4b712cc88aaada1175806d9821d7853adfc9cc8e7bc5e6a24e815
+  languageName: node
+  linkType: hard
+
 "file-entry-cache@npm:^8.0.0":
   version: 8.0.0
   resolution: "file-entry-cache@npm:8.0.0"
@@ -2529,6 +2536,7 @@ __metadata:
     eslint: "npm:^9.0.0"
     eslint-config-prettier: "npm:^9.1.0"
     eslint-plugin-svelte: "npm:^3.0.0"
+    fflate: "npm:^0.8.2"
     globals: "npm:^15.0.0"
     luxon: "npm:^3.7.2"
     p5: "npm:^1.11.11"

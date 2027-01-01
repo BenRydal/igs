@@ -5,6 +5,7 @@
   import { formatFileSize, getFileSizeLimit } from '$lib/validation/rules'
   import { SUPPORTED_EXTENSIONS, ACCEPT_STRING, getFileExtension } from '$lib/validation/file-types'
   import { detectFileKind, type ImportKind } from '$lib/import/detect-file-kind'
+  import { isZipFile, readZip, ZipImportError } from '$lib/import/zip'
   import type { ImportContext, ImportRequest } from '$lib/import/types'
   import { toastStore } from '../../../stores/toastStore'
   import { openModal, closeModal } from '../../../stores/modalStore'
@@ -164,18 +165,58 @@
     !isImporting && !youtubeInvalid && (files.length > 0 || youtubeId !== null)
   )
 
-  async function addFiles(newFiles: File[]) {
-    const supported = newFiles.filter((f) =>
-      SUPPORTED_EXTENSIONS.includes(getFileExtension(f.name))
-    )
-    const unsupported = newFiles.length - supported.length
+  /**
+   * Replaces each ZIP with the files inside it, so they are listed, classified
+   * and loaded like files picked one by one. A ZIP that can't be used is
+   * reported and left out; the other files still go ahead.
+   */
+  async function unpackZips(picked: File[]): Promise<File[]> {
+    const out: File[] = []
+    for (const file of picked) {
+      if (!isZipFile(file)) {
+        out.push(file)
+        continue
+      }
+      try {
+        const { files: inside, unsupported, oversized } = await readZip(file)
+        // Oversized files get their own message below, so this is only for a ZIP
+        // with nothing IGS reads at all.
+        if (inside.length === 0 && oversized.length === 0) {
+          toastStore.error(`${file.name} has no files IGS can load`)
+        } else if (unsupported.length > 0) {
+          const n = unsupported.length
+          toastStore.info(`${n} file${n > 1 ? 's' : ''} in ${file.name} skipped (unsupported type)`)
+        }
+        if (oversized.length > 0) {
+          toastStore.error(`Too large, in ${file.name}: ${oversized.join(', ')}`, {
+            duration: 5000,
+          })
+        }
+        out.push(...inside)
+      } catch (error) {
+        if (error instanceof ZipImportError) {
+          toastStore.error(error.message, { duration: 7000 })
+        } else {
+          console.error(`Couldn't open ${file.name}:`, error)
+          toastStore.error(`Couldn't open ${file.name}`)
+        }
+      }
+    }
+    return out
+  }
+
+  async function addFiles(picked: File[]) {
+    const supported = picked.filter((f) => SUPPORTED_EXTENSIONS.includes(getFileExtension(f.name)))
+    const unsupported = picked.length - supported.length
     if (unsupported > 0) {
       toastStore.error(
         `${unsupported} file${unsupported > 1 ? 's' : ''} skipped (unsupported type)`
       )
     }
+    const newFiles = await unpackZips(supported)
 
-    const oversized = supported.filter((f) => f.size > getFileSizeLimit(f.name))
+    // Still needed after readZip's own checks, for the files that were not in a ZIP.
+    const oversized = newFiles.filter((f) => f.size > getFileSizeLimit(f.name))
     if (oversized.length > 0) {
       const list = oversized
         .map(
@@ -186,8 +227,27 @@
       toastStore.error(`Too large: ${list}`, { duration: 5000 })
     }
 
-    const existing = new Set(files.map((f) => f.name))
-    const fresh = supported.filter((f) => !oversized.includes(f) && !existing.has(f.name))
+    // Names key the file list and `kinds`, so each may appear once. Unpacking
+    // makes repeats common within one pick: two Mondrian exports both hold
+    // floor-plan.png, and a ZIP's files are named without their folders.
+    const taken = new Set(files.map((f) => f.name))
+    const fresh: File[] = []
+    const duplicates: string[] = []
+    for (const f of newFiles) {
+      if (oversized.includes(f)) continue
+      if (taken.has(f.name)) {
+        duplicates.push(f.name)
+        continue
+      }
+      taken.add(f.name)
+      fresh.push(f)
+    }
+    if (duplicates.length > 0) {
+      toastStore.warning(
+        `Skipped, a file with the same name is already added: ${[...new Set(duplicates)].join(', ')}`,
+        { duration: 5000 }
+      )
+    }
     if (fresh.length === 0) return
 
     files = [...files, ...fresh]
@@ -316,7 +376,7 @@
               {isDragOver ? 'Drop to add' : 'Drop files here or click to browse'}
             </span>
             <span class="text-xs opacity-60"
-              >CSV, PNG, JPG, GPX, KML, MP4 — select several at once</span
+              >CSV, PNG, JPG, GPX, KML, MP4, or a ZIP of them — select several at once</span
             >
           </button>
           <input

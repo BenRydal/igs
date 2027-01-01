@@ -212,7 +212,7 @@
                     target="_blank"
                     class="link font-bold underline">Mondrian Transcription</a
                   > — a free tool that lets you click on your floor plan to record positions while watching
-                  video.
+                  video. Load the ZIP it exports into IGS as it is; there's no need to unzip it.
                 </p>
               </div>
             </div>
