@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy, type Component } from 'svelte'
-  import { SvelteMap } from 'svelte/reactivity'
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity'
   import { Z_INDEX } from '$lib/styles/z-index'
   import { formatFileSize, getFileSizeLimit } from '$lib/validation/rules'
   import { SUPPORTED_EXTENSIONS, ACCEPT_STRING, getFileExtension } from '$lib/validation/file-types'
@@ -230,7 +230,7 @@
     // Names key the file list and `kinds`, so each may appear once. Unpacking
     // makes repeats common within one pick: two Mondrian exports both hold
     // floor-plan.png, and a ZIP's files are named without their folders.
-    const taken = new Set(files.map((f) => f.name))
+    const taken = new SvelteSet(files.map((f) => f.name))
     const fresh: File[] = []
     const duplicates: string[] = []
     for (const f of newFiles) {
