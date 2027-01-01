@@ -1128,15 +1128,6 @@
 
     {#snippet drawingBody()}
       {@render rangeRow(
-        `Animation rate: ${currentConfig.animationRate}`,
-        'animationRate',
-        0.01,
-        1,
-        0.01,
-        currentConfig.animationRate,
-        (e) => handleConfigChange('animationRate', parseFloat(e.currentTarget.value))
-      )}
-      {@render rangeRow(
         `Path simplification: ${currentConfig.pathSimplification}px`,
         'pathSimplification',
         0.5,

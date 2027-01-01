@@ -11,6 +11,7 @@ import ConfigStore from '../../stores/configStore'
 import { toggleVisibility } from '../../stores/videoStore'
 import { togglePlayback, isPlaying } from '../../stores/playbackStore'
 import { timelineV2Store } from '../timeline/store'
+import { stepSpeed } from '../timeline/constants'
 import { openModal } from '../../stores/modalStore'
 import { VISIBLE_EXAMPLES, COLLECTIONS } from '../core/example-datasets'
 import { rotateFloorplan } from '../utils/p5'
@@ -267,8 +268,7 @@ const playbackActions: AppAction[] = [
     category: 'playback',
     shortcut: { key: '=' }, // = or + key
     action: () => {
-      const config = get(ConfigStore)
-      setAnimationRate(Math.min(1.0, config.animationRate + 0.01))
+      setAnimationRate(stepSpeed(get(ConfigStore).animationRate, 1))
     },
   },
   {
@@ -280,8 +280,7 @@ const playbackActions: AppAction[] = [
     category: 'playback',
     shortcut: { key: '-' },
     action: () => {
-      const config = get(ConfigStore)
-      setAnimationRate(Math.max(0.01, config.animationRate - 0.01))
+      setAnimationRate(stepSpeed(get(ConfigStore).animationRate, -1))
     },
   },
 ]

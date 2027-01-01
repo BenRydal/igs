@@ -3,6 +3,8 @@
   import { isPlaying, togglePlayback, pause as pausePlayback } from '../../../stores/playbackStore'
   import ConfigStore from '../../../stores/configStore'
   import { redrawCanvas } from '$lib/utils/p5'
+  import { setAnimationRate } from '$lib/history/config-actions'
+  import { SPEED_LABELS, speedIndexOf, stepSpeed } from '../constants'
 
   // MDI Icons
   import MdPlayArrow from '~icons/mdi/play-arrow'
@@ -12,15 +14,7 @@
   import MdMagnifyMinus from '~icons/mdi/magnify-minus-outline'
   import MdFitToScreen from '~icons/mdi/fit-to-screen-outline'
 
-  /** Speed presets - these map to animationRate values */
-  const SPEED_PRESETS = [0.025, 0.05, 0.1, 0.25, 0.5, 1.0]
-  const SPEED_LABELS = ['0.5x', '1x', '2x', '5x', '10x', '20x']
-  const DEFAULT_SPEED_INDEX = 1 // 1x
-
-  let speedIndex = $derived.by(() => {
-    const idx = SPEED_PRESETS.indexOf($ConfigStore.animationRate)
-    return idx >= 0 ? idx : DEFAULT_SPEED_INDEX
-  })
+  let speedIndex = $derived(speedIndexOf($ConfigStore.animationRate))
 
   function reset() {
     pausePlayback()
@@ -28,18 +22,7 @@
   }
 
   function cycleSpeed(e: MouseEvent) {
-    const newIdx = e.shiftKey
-      ? speedIndex <= 0
-        ? SPEED_PRESETS.length - 1
-        : speedIndex - 1
-      : speedIndex >= SPEED_PRESETS.length - 1
-        ? 0
-        : speedIndex + 1
-
-    ConfigStore.update((c) => {
-      c.animationRate = SPEED_PRESETS[newIdx]
-      return c
-    })
+    setAnimationRate(stepSpeed($ConfigStore.animationRate, e.shiftKey ? -1 : 1, true))
   }
 
   function zoomIn() {
