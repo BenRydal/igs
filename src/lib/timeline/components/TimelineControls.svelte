@@ -1,6 +1,5 @@
 <script lang="ts">
   import { timelineV2Store, isZoomed, zoomLevel } from '../store'
-  import { formatTime } from '../utils'
   import { isPlaying, togglePlayback, pause as pausePlayback } from '../../../stores/playbackStore'
   import ConfigStore from '../../../stores/configStore'
   import { redrawCanvas } from '$lib/utils/p5'
@@ -18,8 +17,6 @@
   const SPEED_LABELS = ['0.5x', '1x', '2x', '5x', '10x', '20x']
   const DEFAULT_SPEED_INDEX = 1 // 1x
 
-  let currentTime = $derived($timelineV2Store.currentTime)
-  let duration = $derived($timelineV2Store.viewEnd - $timelineV2Store.viewStart)
   let speedIndex = $derived.by(() => {
     const idx = SPEED_PRESETS.indexOf($ConfigStore.animationRate)
     return idx >= 0 ? idx : DEFAULT_SPEED_INDEX
@@ -130,13 +127,6 @@
   {:else}
     <span class="zoom-hint">Drag to zoom</span>
   {/if}
-
-  <!-- Time display -->
-  <div class="flex items-center gap-1 ml-auto font-mono text-sm">
-    <span class="font-semibold text-red-500">{formatTime(currentTime)}</span>
-    <span class="text-gray-400">/</span>
-    <span class="text-gray-500">{formatTime(duration)}</span>
-  </div>
 </div>
 
 <style>
