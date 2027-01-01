@@ -1,5 +1,7 @@
 import { get } from 'svelte/store'
 import UserStore from '../../stores/userStore'
+import CodeIntervalStore, { setCodeIntervals } from '../../stores/codeIntervalStore'
+import { rangeKey, renamePerson } from '../codes/stamp-codes'
 import { historyStore } from '../../stores/historyStore'
 import { deepClone } from './deep-clone'
 
@@ -62,7 +64,17 @@ export function toggleUserConversationEnabled(userId: string): void {
 }
 
 /**
- * Rename user with undo
+ * Rename user with undo.
+ *
+ * Codes from the person's own code file follow them to the new name, and every
+ * user is re-stamped: the rename can also give a person the codes of a file
+ * named after the new name.
+ *
+ * Undo and redo move only the ranges this rename moved, found by code and
+ * times, and leave the rest of the current list alone. Loading a code file isn't
+ * on the history, so putting back a saved copy of the list would drop ranges
+ * loaded since; and moving every range with the new name back would also take
+ * ones that already had it.
  */
 export function setUserName(oldName: string, newName: string): void {
   const users = get(UserStore)
@@ -70,19 +82,25 @@ export function setUserName(oldName: string, newName: string): void {
   if (!user) return
   if (oldName === newName) return
 
-  UserStore.update((list) => list.map((u) => (u.name === oldName ? { ...u, name: newName } : u)))
+  const oldPerson = oldName.toLowerCase()
+  const moved = new Set(
+    get(CodeIntervalStore)
+      .filter((interval) => interval.person === oldPerson)
+      .map(rangeKey)
+  )
+  const rename = (from: string, to: string) => {
+    UserStore.update((list) => list.map((u) => (u.name === from ? { ...u, name: to } : u)))
+    // Re-stamps everyone against the new names, even if no range moved.
+    setCodeIntervals(renamePerson(get(CodeIntervalStore), from, to, moved))
+  }
+
+  rename(oldName, newName)
 
   historyStore.push({
     actionType: 'user.rename',
     actionLabel: `Renamed ${oldName} to ${newName}`,
-    undo: () =>
-      UserStore.update((list) =>
-        list.map((u) => (u.name === newName ? { ...u, name: oldName } : u))
-      ),
-    redo: () =>
-      UserStore.update((list) =>
-        list.map((u) => (u.name === oldName ? { ...u, name: newName } : u))
-      ),
+    undo: () => rename(newName, oldName),
+    redo: () => rename(oldName, newName),
   })
 }
 

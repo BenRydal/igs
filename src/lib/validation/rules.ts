@@ -9,6 +9,8 @@ export const FILE_SIZE_LIMITS = {
   CSV: 100 * 1024 * 1024, // 100MB
   IMAGE: 50 * 1024 * 1024, // 50MB
   VIDEO: 10 * 1024 * 1024 * 1024, // 10GB
+  // Read whole into memory to unpack, unlike a video, which is streamed.
+  ZIP: 1024 * 1024 * 1024, // 1GB
   DEFAULT: 50 * 1024 * 1024, // 50MB
 } as const
 
@@ -26,6 +28,8 @@ export function getFileSizeLimit(filename: string): number {
       return FILE_SIZE_LIMITS.IMAGE
     case 'mp4':
       return FILE_SIZE_LIMITS.VIDEO
+    case 'zip':
+      return FILE_SIZE_LIMITS.ZIP
     default:
       return FILE_SIZE_LIMITS.DEFAULT
   }

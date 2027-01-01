@@ -6,6 +6,7 @@ import { DataPoint } from '../../models/dataPoint.js'
 import UserStore from '../../stores/userStore'
 import ConfigStore, { initialConfig } from '../../stores/configStore'
 import type { IgsP5 } from '../p5/igs-p5'
+import { firstIndexAtOrAfter, lastIndexAtOrBefore } from '../codes/stamp-codes'
 
 // Tests for movement import and stop detection.
 //
@@ -213,12 +214,13 @@ describe('Core.updateStopValues at full resolution', () => {
 })
 
 // ============================================================
-// Binary searches, pinned against linear-scan oracles
+// Binary search, pinned against a linear-scan oracle
 // ============================================================
 //
-// The conversation insert position and the code-range boundaries are binary
-// searches. Each is pinned against a plain linear scan of the same predicate,
-// following the convention in src/lib/p5/hit-test.test.ts.
+// The conversation insert position is a binary search, pinned against a plain
+// linear scan of the same predicate, following the convention in
+// src/lib/p5/hit-test.test.ts. The code-range boundaries are pinned the same way
+// in src/lib/codes/stamp-codes.test.ts.
 
 /** The insert position by scan: first point strictly later than newTime. */
 const scanInsertIndex = (trail: DataPoint[], newTime: number) => {
@@ -226,18 +228,10 @@ const scanInsertIndex = (trail: DataPoint[], newTime: number) => {
   return found === -1 ? trail.length : found
 }
 
-/** The code-range boundaries by scan. */
-const scanStartIndex = (points: DataPoint[], startTime: number) =>
-  points.findIndex((p) => p.time !== null && p.time >= startTime)
-const scanEndIndex = (points: DataPoint[], endTime: number) =>
-  points.findLastIndex((p) => p.time !== null && p.time <= endTime)
-
 /** Reaches the private helpers without loosening their visibility. */
 const asInternals = (instance: Core) =>
   instance as unknown as {
     findInsertIndex(trail: DataPoint[], time: number): number
-    firstIndexAtOrAfter(points: DataPoint[], time: number): number
-    lastIndexAtOrBefore(points: DataPoint[], time: number): number
   }
 
 describe('Core conversation insert position', () => {
@@ -284,57 +278,6 @@ describe('Core conversation insert position', () => {
   })
 })
 
-describe('Core code-range boundaries', () => {
-  const points = [0, 10, 20, 30, 40].map((t) => point(t, 0, 0))
-
-  it('agrees with linear scans across the whole range', () => {
-    const internals = asInternals(core())
-    for (let time = -5; time <= 45; time += 1) {
-      expect(internals.firstIndexAtOrAfter(points, time)).toBe(scanStartIndex(points, time))
-      expect(internals.lastIndexAtOrBefore(points, time)).toBe(scanEndIndex(points, time))
-    }
-  })
-
-  it('reports -1 when nothing qualifies, matching findIndex / findLastIndex', () => {
-    const internals = asInternals(core())
-    expect(internals.firstIndexAtOrAfter(points, 41)).toBe(-1)
-    expect(internals.lastIndexAtOrBefore(points, -1)).toBe(-1)
-  })
-
-  it('is inclusive at both ends', () => {
-    const internals = asInternals(core())
-    expect(internals.firstIndexAtOrAfter(points, 20)).toBe(2)
-    expect(internals.lastIndexAtOrBefore(points, 20)).toBe(2)
-  })
-
-  it('skips null-time points at the boundary, matching the scan predicates', () => {
-    const withNulls = [new DataPoint('', null), new DataPoint('', null), point(10, 0, 0)]
-    const internals = asInternals(core())
-    expect(internals.firstIndexAtOrAfter(withNulls, 0)).toBe(scanStartIndex(withNulls, 0))
-    expect(internals.lastIndexAtOrBefore(withNulls, 0)).toBe(scanEndIndex(withNulls, 0))
-  })
-
-  it('stamps exactly the covered points when applying a code', () => {
-    const trail = [0, 10, 20, 30, 40].map((t) => point(t, 0, 0))
-    core().updateDataTrailSegmentsWithCodes(trail, 'talk', 10, 30)
-    expect(trail.map((p) => p.codes)).toEqual([[], ['talk'], ['talk'], ['talk'], []])
-  })
-
-  it('does not duplicate a code already present', () => {
-    const trail = [0, 10].map((t) => point(t, 0, 0))
-    const c = core()
-    c.updateDataTrailSegmentsWithCodes(trail, 'talk', 0, 10)
-    c.updateDataTrailSegmentsWithCodes(trail, 'talk', 0, 10)
-    expect(trail[0].codes).toEqual(['talk'])
-  })
-
-  it('stamps nothing when the range falls outside the trail', () => {
-    const trail = [0, 10].map((t) => point(t, 0, 0))
-    core().updateDataTrailSegmentsWithCodes(trail, 'talk', 100, 200)
-    expect(trail.every((p) => p.codes.length === 0)).toBe(true)
-  })
-})
-
 describe('trail sort comparator', () => {
   // Every binary search over a trail — the draw range, the hover dot, the
   // code-range bounds, the conversation insert position — assumes it is sorted
@@ -376,15 +319,14 @@ describe('trail sort comparator', () => {
   })
 
   it('produces a trail the binary searches agree with', () => {
-    const internals = asInternals(core())
     const trail = sortLikeCore([9, 3, 7, 1, 5, 3].map((t) => point(t, t, t)))
     for (let target = 0; target <= 10; target++) {
-      const first = internals.firstIndexAtOrAfter(trail, target)
+      const first = firstIndexAtOrAfter(trail, target)
       if (first !== -1) {
         expect((trail[first].time ?? 0) >= target).toBe(true)
         if (first > 0) expect((trail[first - 1].time ?? 0) < target).toBe(true)
       }
-      const last = internals.lastIndexAtOrBefore(trail, target)
+      const last = lastIndexAtOrBefore(trail, target)
       if (last !== -1) {
         expect((trail[last].time ?? 0) <= target).toBe(true)
         if (last < trail.length - 1) expect((trail[last + 1].time ?? 0) > target).toBe(true)

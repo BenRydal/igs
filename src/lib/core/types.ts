@@ -89,12 +89,20 @@ export interface MovementDataFile {
 }
 
 /**
- * Processed code entry (from single or multi-code files)
+ * One code's time range, from a single- or multi-code file. Inclusive at both
+ * ends. Not to be confused with CodeStore's CodeEntry, which is a code's name,
+ * colour and on/off state.
  */
-export interface CodeEntry {
+export interface CodeInterval {
   code: string
   startTime: number
   endTime: number
+  /**
+   * The person the range labels, lowercased, from a file named
+   * `<person>-codes.csv` (see code-file-name). Absent for a range that labels
+   * everyone.
+   */
+  person?: string
 }
 
 /**

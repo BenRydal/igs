@@ -1,6 +1,7 @@
 import { drawState } from './draw-state'
 import { timelineV2Store } from '../timeline/store'
 import { getPathLod, lowerBound } from './path-lod'
+import { DrawFilter } from './draw-filter'
 
 /** @typedef {import('../p5/igs-p5').IgsP5} IgsP5 */
 /** @typedef {import('./draw-utils').DrawUtils} DrawUtils */
@@ -18,6 +19,42 @@ import { getPathLod, lowerBound } from './path-lod'
  */
 /** @typedef {import('../timeline/types').TimelineState} TimelineState */
 
+/**
+ * Turn drawn segments into code-file intervals.
+ *
+ * Touching segments are joined first: the drawing splits a run wherever codes
+ * or stopped-state change, but a code file only cares whether the path is
+ * shown. Each point stands for the time until the next point, so a run of
+ * points a..b covers [time(a), time(b + 1)]. A run ending at the last point
+ * ends at that point. Ends are clamped to maxEnd, and empty intervals are
+ * dropped.
+ *
+ * @param {DataPoint[]} dataTrail
+ * @param {Segment[]} segments
+ * @param {number} [maxEnd]
+ * @returns {[number[], number[]]} start times and end times
+ */
+export function segmentsToIntervals(dataTrail, segments, maxEnd = Infinity) {
+  /** @type {number[]} */
+  const startTimes = []
+  /** @type {number[]} */
+  const endTimes = []
+  /** @param {number} i */
+  const time = (i) => dataTrail[i].time ?? 0
+  for (let i = 0; i < segments.length; i++) {
+    const first = segments[i].start
+    while (i + 1 < segments.length && segments[i + 1].start === segments[i].end + 1) i++
+    const last = segments[i].end
+    const start = time(first)
+    const end = Math.min(time(Math.min(last + 1, dataTrail.length - 1)), maxEnd)
+    if (end > start) {
+      startTimes.push(start)
+      endTimes.push(end)
+    }
+  }
+  return [startTimes, endTimes]
+}
+
 export class DrawMovement {
   // Static constants
   static LARGEST_STOP_PIXEL_SIZE = 50
@@ -33,9 +70,8 @@ export class DrawMovement {
     this.dot = null
     /** @type {string} */
     this.shade = ''
-    // Cached code visibility state (updated once per frame in setData)
-    this.enabledCodes = new Set()
-    this.noCodesEnabled = true
+    // The shared filter rules; its code cache is refreshed in setData
+    this.filter = new DrawFilter(sketch)
     /**
      * Indices of this user's trail worth emitting vertices for, or null for all
      * of them. Set once per user per frame in setData.
@@ -66,7 +102,7 @@ export class DrawMovement {
     this.dot = null
     this.sk.noFill()
     this.shade = user.color
-    this.cacheEnabledCodes()
+    this.filter.cacheEnabledCodes()
     this.minGapSq = drawState.config.pathSimplification ** 2
     this.lod = getPathLod(user, drawState.config.pathSimplification, this.viewScales())
     this.setDraw(user.dataTrail)
@@ -114,24 +150,6 @@ export class DrawMovement {
     return { sx, sy, st }
   }
 
-  // Cache enabled codes once per frame for O(1) lookups during segment filtering
-  cacheEnabledCodes() {
-    const codes = drawState.codes
-    this.enabledCodes = new Set(codes.filter((c) => c.enabled).map((c) => c.code))
-    // With no "no codes" entry present, segments carrying no codes are shown
-    const noCodesEntry = codes.find((c) => c.code === 'no codes')
-    this.noCodesEnabled = noCodesEntry ? noCodesEntry.enabled : true
-  }
-
-  // Check if a segment should be visible based on its codes
-  /** @param {string[]} segmentCodes */
-  isSegmentVisible(segmentCodes) {
-    if (segmentCodes.length === 0) {
-      return this.noCodesEnabled
-    }
-    return segmentCodes.some((code) => this.enabledCodes.has(code))
-  }
-
   // Binary search to find first index where time >= targetTime
   /**
    * @param {DataPoint[]} dataTrail
@@ -167,18 +185,6 @@ export class DrawMovement {
     return result
   }
 
-  // Get visible time range based on current state
-  /** @param {TimelineState} state */
-  getVisibleTimeRange(state) {
-    const startTime = state.viewStart
-    // If animating, cap at current playback time
-    const endTime =
-      drawState.playbackMode !== 'stopped'
-        ? Math.min(state.viewEnd, state.currentTime)
-        : state.viewEnd
-    return { startTime, endTime }
-  }
-
   // ============================================================
   // MAIN DRAW FLOW
   // Entry point that resolves the active filters into a segment list and draws it.
@@ -187,13 +193,12 @@ export class DrawMovement {
   /**
    * One render path for every combination of filters.
    *
-   * The three predicates in DrawUtils.isVisible have different *shapes*, and
-   * exploiting that is what lets a single path serve all of them:
+   * The filter rules live in DrawFilter, shared with the conversation drawing.
+   * Its checks have different *shapes*, and exploiting that is what lets a
+   * single path serve all of them:
    *
-   *  - Range: overAxis and isShowingInAnimation are both monotonic in time, so
-   *    they reduce to two binary searches for an index range. (overAxis(t) holds
-   *    exactly when t is inside [viewStart, viewEnd], because timeToPixel is
-   *    monotonic.)
+   *  - Range: the time window is an interval, so it reduces to two binary
+   *    searches for an index range.
    *  - Segment: the code filter and movementToggle / stopsToggle depend only on
    *    codes and stopped-state, and computeSegmentsInRange already splits on a
    *    change in either, so one test per segment suffices.
@@ -202,9 +207,6 @@ export class DrawMovement {
    *    they share selectToggleOptions, so toggleSelection clears the other two —
    *    but NOT with movementToggle / stopsToggle, which live in a separate
    *    filterToggleOptions group and can be on at the same time.
-   *
-   * A segment filter and a selector compose: switching on both movement-only and
-   * the circle selector applies both, rather than one silently winning.
    *
    * The result is as cheap as the active filters allow, and a new interaction
    * has to declare which kind it is.
@@ -215,19 +217,27 @@ export class DrawMovement {
     if (dataTrail.length === 0) return
 
     this.sk.strokeCap(this.sk.SQUARE)
-
-    const range = this.resolveDrawRange(dataTrail, timelineV2Store.getState())
-    if (range === null) return
-
-    let segments = this.computeSegmentsInRange(dataTrail, range.startIdx, range.endIdx).filter(
-      (segment) => this.isSegmentDrawn(segment)
-    )
-
-    const mask = this.activeMask()
-    if (mask !== null) segments = this.subdivideByMask(dataTrail, segments, mask)
-
+    const segments = this.visibleSegments(dataTrail)
     if (segments.length === 0) return
     this.drawSegments(dataTrail, segments)
+  }
+
+  /**
+   * The runs of the trail that pass every active filter: what setDraw draws,
+   * and what a code-file export saves. Reads the code list cached by
+   * filter.cacheEnabledCodes, so refresh that first if codes may have changed.
+   *
+   * @param {DataPoint[]} dataTrail
+   * @returns {Segment[]}
+   */
+  visibleSegments(dataTrail) {
+    const range = this.resolveDrawRange(dataTrail, timelineV2Store.getState())
+    if (range === null) return []
+    const segments = this.computeSegmentsInRange(dataTrail, range.startIdx, range.endIdx).filter(
+      (segment) => this.isSegmentDrawn(segment)
+    )
+    const mask = this.filter.activeMask()
+    return mask === null ? segments : this.subdivideByMask(dataTrail, segments, mask)
   }
 
   /**
@@ -244,7 +254,7 @@ export class DrawMovement {
       return { startIdx: 0, endIdx: dataTrail.length - 1 }
     }
 
-    const { startTime, endTime } = this.getVisibleTimeRange(state)
+    const { startTime, endTime } = this.filter.visibleTimeRange(state)
     const startIdx = this.findTimeIndex(dataTrail, startTime, true)
     const endIdx = this.findTimeIndex(dataTrail, endTime, false)
     if (startIdx > endIdx || startIdx >= dataTrail.length || endIdx < 0) return null
@@ -259,51 +269,7 @@ export class DrawMovement {
    * @param {Segment} segment
    */
   isSegmentDrawn(segment) {
-    if (!this.isSegmentVisible(segment.codes)) return false
-    if (drawState.config.movementToggle) return !segment.isStopped
-    if (drawState.config.stopsToggle) return segment.isStopped
-    return true
-  }
-
-  /**
-   * The active per-point spatial predicate, or null when none is.
-   *
-   * Mirrors DrawUtils.selectMode's geometry, including its 3D behaviour: the
-   * circle and slice selectors are cursor-driven on the 2D floor plan and select
-   * everything in 3D, while the highlight rectangles handle 3D themselves. It
-   * deliberately does not reproduce selectMode's first-match-wins precedence
-   * over the segment filters; see setDraw.
-   *
-   * @returns {((pos: MovementPos) => boolean) | null}
-   */
-  activeMask() {
-    const is3D = this.sk.handle3D.getIs3DModeOrTransitioning()
-
-    if (drawState.config.circleToggle) {
-      if (is3D) return null
-      return (pos) =>
-        this.sk.gui.fpContainer.overCursor(
-          pos.floorPlanXPos,
-          pos.floorPlanYPos,
-          pos.selTimelineXPos
-        )
-    }
-
-    if (drawState.config.sliceToggle) {
-      if (is3D) return null
-      return (pos) => this.sk.gui.fpContainer.overSlicer(pos.floorPlanXPos, pos.selTimelineXPos)
-    }
-
-    if (drawState.config.highlightToggle) {
-      return (pos) =>
-        this.sk.gui.highlight.overHighlightArray(
-          pos.floorPlanXPos,
-          pos.floorPlanYPos,
-          pos.timelineXPos
-        )
-    }
-
-    return null
+    return this.filter.passesCodes(segment.codes) && this.filter.passesStopFilter(segment.isStopped)
   }
 
   /**

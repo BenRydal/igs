@@ -19,12 +19,14 @@ const FILE_TYPES: Record<string, FileTypeInfo> = {
   jpg: { label: 'Floor Plan', icon: '🗺️', color: 'badge-success' },
   jpeg: { label: 'Floor Plan', icon: '🗺️', color: 'badge-success' },
   mp4: { label: 'Video', icon: '🎬', color: 'badge-warning' },
+  // Unpacked into the files above by the import dialog (see import/zip.ts).
+  zip: { label: 'ZIP Archive', icon: '🗜️', color: 'badge-neutral' },
 }
 
 /** All supported file extensions */
 export const SUPPORTED_EXTENSIONS = Object.keys(FILE_TYPES)
 
-/** Accept string for file inputs (e.g., ".csv,.gpx,.kml,.png,.jpg,.jpeg,.mp4") */
+/** Accept string for file inputs (e.g., ".csv,.gpx,.kml,.png,.jpg,.jpeg,.mp4,.zip") */
 export const ACCEPT_STRING = SUPPORTED_EXTENSIONS.map((ext) => `.${ext}`).join(',')
 
 /** Get file type info for an extension, or undefined if not supported */

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect } from 'vitest'
-import { DrawMovement } from './draw-movement.js'
+import { DrawMovement, segmentsToIntervals } from './draw-movement.js'
 import { DataPoint } from '../../models/dataPoint.js'
 import { readFileSync } from 'node:fs'
 import { buildPathLod, quantizeScales, type ViewScales } from './path-lod'
@@ -31,6 +31,49 @@ const pt = (time: number, stopLength = 0, codes: string[] = []) => {
   point.codes = codes
   return point
 }
+
+describe('segmentsToIntervals', () => {
+  const trail = [pt(0), pt(1), pt(2), pt(3), pt(4), pt(5)]
+  const seg = (start: number, end: number) => ({ start, end, isStopped: false, codes: [] })
+
+  it("runs to the next point's time", () => {
+    expect(segmentsToIntervals(trail, [seg(1, 2)])).toEqual([[1], [3]])
+  })
+
+  it('includes the first point', () => {
+    expect(segmentsToIntervals(trail, [seg(0, 1)])).toEqual([[0], [2]])
+  })
+
+  it('ends a run reaching the last point at that point', () => {
+    expect(segmentsToIntervals(trail, [seg(3, 5)])).toEqual([[3], [5]])
+  })
+
+  it('drops a lone last point', () => {
+    expect(segmentsToIntervals(trail, [seg(5, 5)])).toEqual([[], []])
+  })
+
+  it('joins touching segments', () => {
+    expect(segmentsToIntervals(trail, [seg(0, 1), seg(2, 3)])).toEqual([[0], [4]])
+  })
+
+  it('keeps separate runs separate', () => {
+    expect(segmentsToIntervals(trail, [seg(0, 1), seg(3, 3)])).toEqual([
+      [0, 3],
+      [2, 4],
+    ])
+  })
+
+  it('clamps ends to maxEnd', () => {
+    expect(segmentsToIntervals(trail, [seg(0, 1), seg(3, 4)], 3.5)).toEqual([
+      [0, 3],
+      [2, 3.5],
+    ])
+  })
+
+  it('returns empty arrays for no segments', () => {
+    expect(segmentsToIntervals(trail, [])).toEqual([[], []])
+  })
+})
 
 describe('DrawMovement.findTimeIndex', () => {
   const dm = drawMovement()
@@ -398,20 +441,20 @@ describe('DrawMovement.resolveDrawRange', () => {
 describe('DrawMovement.isSegmentDrawn', () => {
   it('keeps a segment when no filters are active', () => {
     const dm = makeResolver()
-    dm.noCodesEnabled = true
+    dm.filter.noCodesEnabled = true
     expect(dm.isSegmentDrawn(segOf(0, 2))).toBe(true)
   })
 
   it('drops a segment whose codes are all disabled', () => {
     const dm = makeResolver()
-    dm.enabledCodes = new Set(['a'])
+    dm.filter.enabledCodes = new Set(['a'])
     expect(dm.isSegmentDrawn(segOf(0, 2, false, ['b']))).toBe(false)
     expect(dm.isSegmentDrawn(segOf(0, 2, false, ['a']))).toBe(true)
   })
 
   it('drops uncoded segments when the "no codes" entry is disabled', () => {
     const dm = makeResolver()
-    dm.noCodesEnabled = false
+    dm.filter.noCodesEnabled = false
     expect(dm.isSegmentDrawn(segOf(0, 2, false, []))).toBe(false)
   })
 })
@@ -517,59 +560,10 @@ describe('DrawMovement.isSegmentDrawn — movement-only and stops-only', () => {
   it('still applies the code filter alongside movementToggle', () => {
     ConfigStore.set({ ...initialConfig, movementToggle: true })
     const dm = makeResolver()
-    dm.enabledCodes = new Set(['a'])
+    dm.filter.enabledCodes = new Set(['a'])
     // Moving, but its code is disabled.
     expect(dm.isSegmentDrawn(segOf(0, 2, false, ['b']))).toBe(false)
     expect(dm.isSegmentDrawn(segOf(0, 2, false, ['a']))).toBe(true)
-  })
-})
-
-describe('DrawMovement.activeMask', () => {
-  const withSketch = (is3D: boolean) =>
-    new DrawMovement(
-      {
-        PLAN: 0,
-        SPACETIME: 1,
-        handle3D: { getIs3DModeOrTransitioning: () => is3D },
-        gui: {
-          fpContainer: { overCursor: () => true, overSlicer: () => true },
-          highlight: { overHighlightArray: () => true },
-        },
-      } as unknown as IgsP5,
-      {} as unknown as DrawUtils
-    )
-
-  afterEach(() => {
-    ConfigStore.set({ ...initialConfig })
-  })
-
-  it('is null when no spatial mode is active', () => {
-    expect(withSketch(false).activeMask()).toBeNull()
-  })
-
-  it('returns a predicate for the circle selector in 2D', () => {
-    ConfigStore.set({ ...initialConfig, circleToggle: true })
-    expect(withSketch(false).activeMask()).toBeTypeOf('function')
-  })
-
-  // selectMode returns true for every point when the circle or slice selector
-  // is active in 3D, so there is no per-point work to do.
-  it('is null for the circle selector in 3D', () => {
-    ConfigStore.set({ ...initialConfig, circleToggle: true })
-    expect(withSketch(true).activeMask()).toBeNull()
-  })
-
-  it('is null for the slice selector in 3D', () => {
-    ConfigStore.set({ ...initialConfig, sliceToggle: true })
-    expect(withSketch(true).activeMask()).toBeNull()
-  })
-
-  // Highlight rectangles handle 3D themselves inside overHighlightArray, so the
-  // predicate stays active in both modes.
-  it('returns a predicate for highlight in 2D and in 3D', () => {
-    ConfigStore.set({ ...initialConfig, highlightToggle: true })
-    expect(withSketch(false).activeMask()).toBeTypeOf('function')
-    expect(withSketch(true).activeMask()).toBeTypeOf('function')
   })
 })
 

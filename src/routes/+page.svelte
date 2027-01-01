@@ -31,15 +31,16 @@
   import MdMuseum from '~icons/mdi/bank'
   import MdTeacher from '~icons/mdi/human-male-board'
   import MdWalk from '~icons/mdi/walk'
-  import MdVideo from '~icons/mdi/video-vintage'
-  import MdShapeOutline from '~icons/mdi/shape-outline'
+  import MdSchoolDesk from '~icons/mdi/chair-school'
+  import MdChild from '~icons/mdi/human-child'
+  import MdBasketball from '~icons/mdi/basketball'
   import MdMagnify from '~icons/mdi/magnify'
   import MdMapMarkerPath from '~icons/mdi/map-marker-path'
   import MdMessageText from '~icons/mdi/message-text-outline'
   import MdTagOutline from '~icons/mdi/tag-outline'
-  import MdStar from '~icons/mdi/star-outline'
-  import MdChevronDown from '~icons/mdi/chevron-down'
-  import MdChevronRight from '~icons/mdi/chevron-right'
+  import MdFloorPlan from '~icons/mdi/floor-plan'
+  import MdMapOutline from '~icons/mdi/map-outline'
+  import MdPlus from '~icons/mdi/plus'
   import MdClose from '~icons/mdi/close'
   import MdAccountGroup from '~icons/mdi/account-group'
   import MdTagMultiple from '~icons/mdi/tag-multiple'
@@ -53,9 +54,11 @@
     toggleVisibility,
     reset as resetVideo,
     hasVideoSource,
+    loadVideo,
   } from '../stores/videoStore'
   import GPSStore, { resetGPS } from '../stores/gpsStore'
-  import { onVideoVisibilityChange } from '../stores/playbackStore'
+  import { openModal, closeModal } from '../stores/modalStore'
+  import { onVideoVisibilityChange, pause as pausePlayback } from '../stores/playbackStore'
   import VideoContainer from '$lib/components/VideoContainer.svelte'
   import SplitScreenVideo from '$lib/components/SplitScreenVideo.svelte'
   import TranscriptPanel from '$lib/components/TranscriptPanel.svelte'
@@ -69,8 +72,6 @@
     EXAMPLE_COLLECTIONS,
     COLLECTIONS,
     VISIBLE_EXAMPLES,
-    FEATURED_EXAMPLE,
-    getExampleLabel,
     type CollectionId,
     type ExampleEntry,
   } from '$lib/core/example-datasets'
@@ -86,6 +87,8 @@
   import ModeIndicator from '$lib/components/ModeIndicator.svelte'
   import { OnboardingTour, shouldShowTour } from '$lib/tour'
   import DataImporter from '$lib/components/import/DataImporter.svelte'
+  import type { ImportContext, ImportRequest } from '$lib/import/types'
+  import { sortFilesForImport, isFloorPlanFile } from '$lib/import/detect-file-kind'
   import MapStyleSelector from '$lib/components/MapStyleSelector.svelte'
   import CodesPanel from '$lib/components/CodesPanel.svelte'
   import TimelineControls from '$lib/timeline/components/TimelineControls.svelte'
@@ -96,6 +99,7 @@
   import ConfigStore from '../stores/configStore'
   import type { ConfigStoreType } from '../stores/configStore'
   import { timelineV2Store } from '$lib/timeline/store'
+  import { formatTime, parseTime } from '$lib/timeline/utils'
   import { initialConfig } from '../stores/configStore'
   import { setSelectorSize, setSlicerSize } from '$lib/history/config-actions'
   import {
@@ -119,19 +123,49 @@
   const filterToggleOptions = ['movementToggle', 'stopsToggle'] as const
   const selectToggleOptions = ['circleToggle', 'sliceToggle', 'highlightToggle'] as const
   const conversationToggleOptions = ['alignToggle'] as const
-  /** Id of the currently loaded example, or '' for none/imported data. Keyed on
-   *  id rather than label so selection cannot be confused by name changes. */
+  /**
+   * What the canvas is showing. The workspace holds one thing at a time — an
+   * example or the user's own files — so the Data panel, the header and the
+   * import dialog can all say plainly which, and loading one never silently
+   * mixes into the other.
+   */
+  type DataSource = 'none' | 'example' | 'user'
+  let dataSource = $state<DataSource>('none')
+  /** Id of the example shown, when dataSource is 'example'. Keyed on id rather
+   *  than label so selection cannot be confused by name changes. */
   let selectedExampleId = $state('')
-  const selectedExampleLabel = $derived(getExampleLabel(selectedExampleId))
+  /** The user chose to add their own files on top of the example. */
+  let exampleHasImports = $state(false)
+  /** File name of the floor plan the user imported, '' if none. Core keeps the
+   *  image on the sketch, which isn't reactive, so the panel tracks it here. */
+  let floorPlanName = $state('')
+  /** Example being fetched, for the row's spinner. */
+  let loadingExampleId = $state('')
+  /** Example the user clicked while their own data was showing; asks first. */
+  let pendingExampleId = $state('')
+
+  // Register the confirmation in the modal stack so the canvas stops redrawing
+  // behind it, as it does for the other dialogs.
+  $effect(() => {
+    if (pendingExampleId) {
+      openModal('confirmExampleSwitch')
+      return () => closeModal('confirmExampleSwitch')
+    }
+  })
+
+  const selectedExample = $derived(
+    dataSource === 'example' ? VISIBLE_EXAMPLES.find((e) => e.id === selectedExampleId) : undefined
+  )
 
   /** Collection icons live here, not in the dataset module, so core data stays
    *  free of UI imports. */
   const collectionIcons: Record<CollectionId, Component> = {
-    timss: MdVideo,
+    sports: MdBasketball,
+    timss: MdSchoolDesk,
     tau: MdTeacher,
     tours: MdWalk,
     museums: MdMuseum,
-    other: MdShapeOutline,
+    elementary: MdChild,
   }
 
   let exampleFilter = $state('')
@@ -151,33 +185,48 @@
       : []
   )
 
-  /** Collections start collapsed: the resting state is a short overview rather
-   *  than every dataset at once. Loading an example opens its collection. */
-  const expandedCollections = new SvelteSet<CollectionId>()
-
-  function toggleCollection(id: CollectionId) {
-    if (expandedCollections.has(id)) {
-      expandedCollections.delete(id)
-    } else {
-      expandedCollections.add(id)
-    }
-  }
-
-  /** Records the selection and reveals it in the tree. Call after every load so
-   *  the sidebar, the command palette and the welcome modal stay in agreement. */
-  function markExampleSelected(id: string) {
-    selectedExampleId = id
-    const collection = EXAMPLE_DATASETS[id]?.collection
-    if (collection) expandedCollections.add(collection)
-  }
-
+  /** Asks before an example would wipe out the user's own files. */
   function loadExample(id: string) {
-    updateExampleDataDropDown({ target: { value: id } })
-    markExampleSelected(id)
+    if (dataSource === 'user' && hasAnyData) {
+      pendingExampleId = id
+      return
+    }
+    void showExample(id)
+  }
+
+  async function showExample(id: string) {
+    pendingExampleId = ''
+    // Mark the selection up front so the panel and header switch immediately.
+    dataSource = 'example'
+    selectedExampleId = id
+    exampleHasImports = false
+    floorPlanName = ''
+    loadingExampleId = id
+    try {
+      await updateExampleDataDropDown({ target: { value: id } })
+    } finally {
+      if (loadingExampleId === id) loadingExampleId = ''
+    }
   }
 
   function collectionLabel(id: CollectionId) {
     return COLLECTIONS.find((c) => c.id === id)?.label ?? ''
+  }
+
+  /** Examples whose YouTube thumbnail failed; they fall back to the floor plan. */
+  const brokenThumbnails = new SvelteSet<string>()
+
+  /** Preview for an example: its YouTube frame when it has a video (served by
+   *  YouTube, as the player itself is), else its floor plan, else for GPS
+   *  tours a map icon. */
+  function thumbnailFor(
+    entry: ExampleEntry
+  ): { kind: 'youtube' | 'floorplan'; src: string } | { kind: 'icon' } {
+    if (entry.videoId && !brokenThumbnails.has(entry.id)) {
+      return { kind: 'youtube', src: `https://i.ytimg.com/vi/${entry.videoId}/mqdefault.jpg` }
+    }
+    if (!entry.isGPS) return { kind: 'floorplan', src: `/data/${entry.id}/floorplan.png` }
+    return { kind: 'icon' }
   }
 
   /** What is loaded right now, for the "Your data" inventory. Every count is
@@ -189,17 +238,25 @@
     icon: Component
     /** Human-readable summary of what is loaded, or '' when nothing is. */
     detail: string
-    clear: () => void
+    /** Absent where the kind can't be cleared on its own. */
+    clear?: () => void
   }
 
   const loadedData = $derived.by<DataKind[]>(() => {
     const users = $UserStore
     const speakers = users.filter((u) => u.conversationIsLoaded).length
-    const codes = $CodeStore.length
+    // 'no codes' is the switch for uncoded points, not a loaded code.
+    const codes = $CodeStore.filter((c) => c.code !== 'no codes').length
     const videoType = $VideoStore.source.type
     const isGPS = $GPSStore.isGPSMode
 
     return [
+      {
+        key: 'floorplan',
+        label: isGPS ? 'Map' : 'Floor plan',
+        icon: isGPS ? MdMapOutline : MdFloorPlan,
+        detail: isGPS ? 'From GPS' : floorPlanName,
+      },
       {
         key: 'movement',
         label: isGPS ? 'Movement (GPS)' : 'Movement',
@@ -231,7 +288,22 @@
     ]
   })
 
-  const hasAnyData = $derived(loadedData.some((d) => d.detail !== ''))
+  const hasFloorPlan = $derived(floorPlanName !== '' || $GPSStore.isGPSMode)
+
+  /** Floor plan aside: it is drawn only once there is movement to draw on it. */
+  const hasAnyData = $derived(loadedData.some((d) => d.key !== 'floorplan' && d.detail !== ''))
+
+  const importContext = $derived<ImportContext>(
+    dataSource === 'example' && selectedExample
+      ? { kind: 'example', label: selectedExample.label }
+      : dataSource === 'user' || hasAnyData || floorPlanName
+        ? {
+            kind: 'user',
+            hasFloorPlan,
+            hasMovement: $UserStore.length > 0,
+          }
+        : { kind: 'none' }
+  )
 
   let showDataPopup = $state(false)
   let showImportDialog = $state(false)
@@ -306,6 +378,13 @@
   /** Set when the tour opens a panel, so its highlight lands on the final layout. */
   let instantPanel = $state(false)
 
+  /** Opens the Data panel, where the examples and loaded data are listed. */
+  function openDataPanel() {
+    instantPanel = false
+    activeTab = 'data'
+    lastTab = 'data'
+  }
+
   function handleRailSelect(id: string) {
     if (id === 'help') {
       $isModalOpen = !$isModalOpen
@@ -319,7 +398,7 @@
 
   function isTabAvailable(tab: RailTab): boolean {
     if (tab === 'select') return !is3DMode
-    if (tab === 'codes') return $ConfigStore.dataHasCodes
+    if (tab === 'codes') return $CodeStore.length > 0
     return true
   }
 
@@ -369,129 +448,28 @@
     p5Instance?.loop()
   }
 
-  /**
-   * Detect CSV file type by reading headers
-   * Returns: 'movement' | 'conversation' | 'multicode' | 'singlecode' | 'unknown'
-   */
-  async function detectCsvFileType(file: File): Promise<string> {
-    return new Promise((resolve) => {
-      const reader = new FileReader()
-      reader.onload = (e) => {
-        const content = e.target?.result as string
-        if (!content) {
-          resolve('unknown')
-          return
-        }
+  async function handleImportFiles({ files, replace, youtubeId }: ImportRequest) {
+    if (replace) await clearEverything()
 
-        // Get first line (headers) and normalize
-        const firstLine = content.split('\n')[0] || ''
-        const headers = firstLine
-          .toLowerCase()
-          .split(',')
-          .map((h) => h.trim().replace(/"/g, ''))
-
-        // Check for GPS movement: time, lat, lng (or latitude, longitude)
-        if (
-          headers.includes('time') &&
-          (headers.includes('lat') || headers.includes('latitude')) &&
-          (headers.includes('lng') || headers.includes('longitude'))
-        ) {
-          resolve('movement')
-          return
-        }
-
-        // Check for movement: time, x, y
-        if (headers.includes('time') && headers.includes('x') && headers.includes('y')) {
-          resolve('movement')
-          return
-        }
-
-        // Check for conversation: time, speaker, talk
-        if (headers.includes('time') && headers.includes('speaker') && headers.includes('talk')) {
-          resolve('conversation')
-          return
-        }
-
-        // Check for multicode: code, start, end (must check before singlecode)
-        if (headers.includes('code') && headers.includes('start') && headers.includes('end')) {
-          resolve('multicode')
-          return
-        }
-
-        // Check for singlecode: start, end
-        if (headers.includes('start') && headers.includes('end')) {
-          resolve('singlecode')
-          return
-        }
-
-        resolve('unknown')
-      }
-      reader.onerror = () => resolve('unknown')
-      // Only read first 1KB to get headers
-      reader.readAsText(file.slice(0, 1024))
-    })
-  }
-
-  /**
-   * Sort files by processing priority:
-   * 1. Non-CSV files (images, videos) - process first
-   * 2. Movement CSV files
-   * 3. Conversation CSV files
-   * 4. Code CSV files (multicode and singlecode) - process last
-   */
-  async function sortFilesByProcessingOrder(files: File[]): Promise<File[]> {
-    const fileTypes: Array<{ file: File; type: string; priority: number }> = []
-
-    for (const file of files) {
-      const ext = file.name.toLowerCase().split('.').pop() || ''
-
-      if (ext !== 'csv') {
-        // Non-CSV files get highest priority (processed first)
-        fileTypes.push({ file, type: 'non-csv', priority: 0 })
-      } else {
-        const csvType = await detectCsvFileType(file)
-        let priority: number
-
-        switch (csvType) {
-          case 'movement':
-            priority = 1
-            break
-          case 'conversation':
-            priority = 2
-            break
-          case 'multicode':
-          case 'singlecode':
-            priority = 3 // Code files processed last
-            break
-          default:
-            priority = 4 // Unknown CSV files last
-        }
-
-        fileTypes.push({ file, type: csvType, priority })
-      }
-    }
-
-    // Sort by priority (ascending)
-    fileTypes.sort((a, b) => a.priority - b.priority)
-
-    return fileTypes.map((ft) => ft.file)
-  }
-
-  async function handleImportFiles(files: File[], clearExisting: boolean) {
-    // Clear existing data if requested
-    if (clearExisting) {
-      await clearAllDataLocal()
-    }
-
-    // Sort files to ensure correct processing order:
-    // movement files first, conversation second, code files last
-    const sortedFiles = await sortFilesByProcessingOrder(files)
-
-    // Process each file SEQUENTIALLY using the async file handler
-    // This ensures movement data is loaded before conversation,
-    // and conversation is loaded before codes
-    for (const file of sortedFiles) {
+    // Movement before conversation before codes: later kinds attach to the
+    // people the movement files create.
+    for (const file of await sortFilesForImport(files)) {
       await core.testFileTypeForProcessingAsync(file)
+    }
+
+    if (youtubeId) {
+      resetVideo()
+      pausePlayback()
+      loadVideo({ type: 'youtube', videoId: youtubeId })
+    }
+
+    const plan = files.find(isFloorPlanFile)
+    if (plan) floorPlanName = plan.name
+
+    if (dataSource === 'example') {
+      exampleHasImports = true
+    } else {
+      dataSource = 'user'
     }
 
     // Trigger redraw
@@ -527,7 +505,6 @@
     // Use history-tracked function for store clearing
     clearAllDataWithHistory()
 
-    core.codeData = []
     core.movementData = []
     core.conversationData = []
     resetGPS()
@@ -535,7 +512,6 @@
 
     ConfigStore.update((config) => ({
       ...config,
-      dataHasCodes: false,
       isPathColorMode: false,
       maxStopLength: 0,
     }))
@@ -550,6 +526,15 @@
     canvasEpoch += 1
     await waitForCanvasRemount(prev)
     await tick() // let the P5Store $effect rebuild `core` for the new instance
+  }
+
+  /** Clears everything and forgets what was showing: back to the empty state. */
+  async function clearEverything() {
+    dataSource = 'none'
+    selectedExampleId = ''
+    exampleHasImports = false
+    floorPlanName = ''
+    await clearAllDataLocal()
   }
 
   function clearMovementData() {
@@ -577,22 +562,11 @@
   }
 
   function clearCodeData() {
+    // Emptying the code ranges re-stamps every point, so no labels are left.
     clearCodes()
-    core.codeData = []
-    UserStore.update((users) =>
-      users.map((user) => {
-        user.dataTrail = user.dataTrail.map((dataPoint) => {
-          dataPoint.codes = []
-          return dataPoint
-        })
-        user.revision = nextRevision()
-        return user
-      })
-    )
 
     ConfigStore.update((currentConfig) => ({
       ...currentConfig,
-      dataHasCodes: false,
       isPathColorMode: false,
     }))
     p5Instance?.loop()
@@ -684,7 +658,7 @@
     window.addEventListener('igs:clear-movement', clearMovementData)
     window.addEventListener('igs:clear-conversation', clearConversationData)
     window.addEventListener('igs:clear-codes', clearCodeData)
-    window.addEventListener('igs:clear-all', clearAllDataLocal)
+    window.addEventListener('igs:clear-all', clearEverything)
 
     // Cleanup function
     return () => {
@@ -699,7 +673,7 @@
       window.removeEventListener('igs:clear-movement', clearMovementData)
       window.removeEventListener('igs:clear-conversation', clearConversationData)
       window.removeEventListener('igs:clear-codes', clearCodeData)
-      window.removeEventListener('igs:clear-all', clearAllDataLocal)
+      window.removeEventListener('igs:clear-all', clearEverything)
     }
   })
 </script>
@@ -738,37 +712,66 @@
   </div>
 {/snippet}
 
-{#snippet capability(Icon: Component, title: string)}
-  <span class="w-3.5 h-3.5 opacity-45 shrink-0" {title} aria-hidden="true"><Icon /></span>
+{#snippet exampleThumb(entry: ExampleEntry, size: string)}
+  {@const thumb = thumbnailFor(entry)}
+  <span
+    class="igs-thumb {size} shrink-0 aspect-video rounded-md overflow-hidden border border-base-300 bg-white inline-flex items-center justify-center"
+  >
+    {#if thumb.kind === 'youtube'}
+      <img
+        src={thumb.src}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        referrerpolicy="no-referrer"
+        class="w-full h-full object-cover"
+        onerror={() => brokenThumbnails.add(entry.id)}
+        onload={(e) => {
+          // A missing video still returns an image: YouTube's 120px-wide grey
+          // placeholder. mqdefault is 320px wide, so anything else is real.
+          if ((e.currentTarget as HTMLImageElement).naturalWidth <= 120)
+            brokenThumbnails.add(entry.id)
+        }}
+      />
+    {:else if thumb.kind === 'floorplan'}
+      <img
+        src={thumb.src}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        class="w-full h-full object-contain"
+      />
+    {:else}
+      <span class="h-1/2 aspect-square text-primary/70"><MdMapMarkerPath /></span>
+    {/if}
+  </span>
 {/snippet}
 
-{#snippet exampleRow(entry: ExampleEntry, showCollection: boolean, featured = false)}
-  {@const isSelected = selectedExampleId === entry.id}
+{#snippet exampleRow(entry: ExampleEntry, showCollection: boolean)}
+  {@const isSelected = dataSource === 'example' && selectedExampleId === entry.id}
+  {@const isLoading = loadingExampleId === entry.id}
   <li>
     <button
       onclick={() => loadExample(entry.id)}
       aria-current={isSelected ? 'true' : undefined}
-      class="flex items-start gap-2 w-full cursor-pointer {isSelected
-        ? 'bg-primary/20 font-medium'
-        : ''}"
+      class="igs-example flex items-center gap-3 w-full rounded-lg p-1.5 text-left cursor-pointer transition-colors
+        {isSelected ? 'igs-example--selected' : 'hover:bg-base-200'}"
     >
-      {#if featured}
-        <span class="w-4 h-4 mt-0.5 text-primary shrink-0"><MdStar /></span>
-      {/if}
-      <span class="flex flex-col gap-0.5 min-w-0 flex-1">
-        <span class="flex items-center gap-2 min-w-0">
-          <span class="truncate flex-1 text-left">{entry.label}</span>
-          <span class="text-xs opacity-50 shrink-0 tabular-nums">{entry.duration}</span>
-        </span>
-        <span class="flex items-center gap-1.5 text-xs opacity-70">
-          {#if featured}<span class="text-primary">Start here</span>{/if}
-          {#if showCollection}<span class="truncate">{collectionLabel(entry.collection)}</span>{/if}
-          {#if entry.videoId}{@render capability(MdVideocam, 'Has video')}{/if}
-          {#if entry.isGPS}{@render capability(MdMapMarkerPath, 'GPS data')}{/if}
-          {#if entry.hasTranscript}{@render capability(MdMessageText, 'Has transcript')}{/if}
-          {#if entry.hasCodes}{@render capability(MdTagOutline, 'Has codes')}{/if}
+      {@render exampleThumb(entry, 'w-16')}
+      <span class="flex flex-col min-w-0 flex-1">
+        <span class="text-sm font-medium truncate leading-snug">{entry.label}</span>
+        <span class="text-xs opacity-60 truncate">
+          {#if showCollection}{collectionLabel(entry.collection)} ·
+          {/if}{entry.duration}
         </span>
       </span>
+      {#if isLoading}
+        <span class="loading loading-spinner loading-xs text-primary shrink-0"></span>
+      {:else if isSelected}
+        <span class="badge badge-primary badge-xs shrink-0">Showing</span>
+      {:else if entry.startHere}
+        <span class="badge badge-primary badge-outline badge-xs shrink-0">Start here</span>
+      {/if}
     </button>
   </li>
 {/snippet}
@@ -780,56 +783,101 @@
   </section>
 {/snippet}
 
-{#snippet dataPanel()}
-  <div class="flex flex-col gap-6 px-3 py-4">
-    {#snippet yourDataBody()}
-      {#if hasAnyData}
-        <ul class="flex flex-col gap-0.5">
-          {#each loadedData as kind (kind.key)}
-            {@const loaded = kind.detail !== ''}
-            <li
-              class="flex items-center gap-2 rounded-lg px-2 py-1 text-sm {loaded
-                ? ''
-                : 'opacity-40'}"
+{#snippet loadOwnDataButton(label: string, style: string)}
+  <button
+    id="btn-import-files"
+    class="btn btn-sm {style} gap-2 w-full"
+    onclick={() => (showImportDialog = true)}
+  >
+    {@render icon(label === 'Add files' ? MdPlus : MdFileUploadOutline)}
+    {label}
+  </button>
+{/snippet}
+
+{#snippet nowShowing()}
+  {#if dataSource === 'example' && selectedExample}
+    <section class="igs-card" aria-label="Now showing">
+      <div class="flex gap-3 p-3">
+        {@render exampleThumb(selectedExample, 'w-24')}
+        <div class="min-w-0 flex-1">
+          <p class="text-[11px] font-semibold uppercase tracking-wide text-primary">
+            Example{exampleHasImports ? ' + your files' : ''}
+          </p>
+          <p class="font-medium leading-snug">{selectedExample.label}</p>
+          <p class="text-xs opacity-60 truncate">
+            {collectionLabel(selectedExample.collection)} · {selectedExample.duration}
+          </p>
+        </div>
+      </div>
+      <div class="flex border-t border-base-300">
+        <button class="igs-card-action" onclick={clearEverything}>
+          {@render icon(MdClose)} Close example
+        </button>
+      </div>
+    </section>
+    {@render loadOwnDataButton('Load your own data', 'btn-primary')}
+  {:else if dataSource === 'user' || hasAnyData || floorPlanName}
+    <section class="igs-card" aria-label="Now showing">
+      <div class="flex items-center justify-between gap-2 px-3 pt-3 pb-1">
+        <p class="text-[11px] font-semibold uppercase tracking-wide text-primary">Your data</p>
+        <button class="btn btn-ghost btn-xs text-error" onclick={clearEverything}>
+          Start over
+        </button>
+      </div>
+      <ul class="flex flex-col px-1.5 pb-1.5">
+        {#each loadedData as kind (kind.key)}
+          {@const loaded = kind.detail !== ''}
+          <li class="flex items-center gap-2 rounded-lg px-1.5 py-1 text-sm">
+            <span class="w-4 h-4 shrink-0 {loaded ? '' : 'opacity-30'}"><kind.icon /></span>
+            <span class="flex-1 truncate {loaded ? '' : 'opacity-40'}">{kind.label}</span>
+            <span class="text-xs truncate max-w-[45%] {loaded ? 'opacity-60' : 'opacity-35'}"
+              >{loaded ? kind.detail : kind.key === 'floorplan' ? 'Needed' : 'None'}</span
             >
-              {@render icon(kind.icon)}
-              <span class="flex-1 truncate">{kind.label}</span>
-              <span class="text-xs opacity-60 shrink-0">{loaded ? kind.detail : 'None'}</span>
+            {#if kind.clear}
               <button
                 class="btn btn-ghost btn-xs btn-square shrink-0"
+                class:invisible={!loaded}
                 onclick={kind.clear}
-                disabled={!loaded}
                 aria-label="Clear {kind.label.toLowerCase()}"
                 title="Clear {kind.label.toLowerCase()}"
               >
                 {@render icon(MdClose)}
               </button>
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        <p class="text-xs opacity-60 px-2">
-          Nothing loaded yet — import your own files, or pick an example below.
-        </p>
+            {:else}
+              <span class="w-6 shrink-0"></span>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+      {#if !hasFloorPlan && $UserStore.length > 0}
+        <p class="text-xs px-3 pb-2 text-warning">Add a floor plan image to see movement paths.</p>
       {/if}
-
-      <div class="flex items-center gap-2">
-        <button
-          id="btn-import-files"
-          class="btn btn-sm btn-primary gap-2 flex-1"
-          onclick={() => (showImportDialog = true)}
-        >
-          {@render icon(MdFileUploadOutline)}
-          Import files
-        </button>
-        {#if hasAnyData}
-          <button class="btn btn-sm btn-ghost text-error" onclick={clearAllDataLocal}>
-            Clear all
-          </button>
-        {/if}
+      <div class="px-3 pb-3">{@render loadOwnDataButton('Add files', 'btn-outline')}</div>
+    </section>
+  {:else}
+    <section
+      class="igs-card igs-card--empty flex flex-col items-center text-center gap-3 px-4 py-5"
+    >
+      <span
+        class="w-10 h-10 rounded-full bg-primary/10 text-primary inline-flex items-center justify-center"
+      >
+        <MdFileUploadOutline class="w-6 h-6" />
+      </span>
+      <div>
+        <p class="font-medium">Explore your own data</p>
+        <p class="text-xs opacity-60 mt-1">
+          A floor plan plus a movement CSV per person. Everything stays in your browser.
+        </p>
       </div>
-    {/snippet}
-    {@render panelSection('Your data', yourDataBody)}
+      {@render loadOwnDataButton('Load your data', 'btn-primary')}
+      <p class="text-xs opacity-50">or try an example below</p>
+    </section>
+  {/if}
+{/snippet}
+
+{#snippet dataPanel()}
+  <div class="flex flex-col gap-6 px-3 py-4">
+    <div class="flex flex-col gap-3">{@render nowShowing()}</div>
 
     {#snippet examplesBody()}
       <label class="input input-sm input-bordered flex items-center gap-2 w-full">
@@ -837,15 +885,15 @@
         <input
           type="search"
           class="grow min-w-0"
-          placeholder="Filter examples"
-          aria-label="Filter examples"
+          placeholder="Search examples"
+          aria-label="Search examples"
           bind:value={exampleFilter}
         />
       </label>
 
       {#if normalizedFilter}
         {#if filteredExamples.length}
-          <ul class="menu w-full p-0">
+          <ul class="flex flex-col gap-0.5">
             {#each filteredExamples as entry (entry.id)}
               {@render exampleRow(entry, true)}
             {/each}
@@ -854,38 +902,24 @@
           <p class="text-xs opacity-60 px-2 py-3">No examples match “{exampleFilter}”.</p>
         {/if}
       {:else}
-        {#if FEATURED_EXAMPLE}
-          <ul class="menu w-full p-0">
-            {@render exampleRow(FEATURED_EXAMPLE, false, true)}
-          </ul>
-        {/if}
-
-        <ul class="menu w-full p-0">
-          {#each EXAMPLE_COLLECTIONS as collection (collection.id)}
-            {@const isOpen = expandedCollections.has(collection.id)}
-            <li>
-              <button
-                class="flex items-center gap-2 w-full cursor-pointer"
-                onclick={() => toggleCollection(collection.id)}
-                aria-expanded={isOpen}
-                aria-controls="collection-{collection.id}"
-              >
-                {@render icon(isOpen ? MdChevronDown : MdChevronRight)}
+        {#each EXAMPLE_COLLECTIONS as collection (collection.id)}
+          <div class="flex flex-col gap-1 mt-2">
+            <div class="flex items-center gap-2 px-1.5">
+              <span class="w-4 h-4 opacity-60 shrink-0">
                 {@render icon(collectionIcons[collection.id])}
-                <span class="flex-1 truncate text-left">{collection.label}</span>
-                <span class="text-xs opacity-50 shrink-0 tabular-nums">
-                  {collection.items.length}
-                </span>
-              </button>
-
-              <ul id="collection-{collection.id}" class="pl-2" hidden={!isOpen}>
-                {#each collection.items as entry (entry.id)}
-                  {@render exampleRow(entry, false)}
-                {/each}
-              </ul>
-            </li>
-          {/each}
-        </ul>
+              </span>
+              <h4 class="text-sm font-semibold flex-1 truncate">{collection.label}</h4>
+            </div>
+            {#if collection.description}
+              <p class="text-xs opacity-55 px-1.5 -mt-0.5 mb-0.5">{collection.description}</p>
+            {/if}
+            <ul class="flex flex-col gap-0.5">
+              {#each collection.items as entry (entry.id)}
+                {@render exampleRow(entry, false)}
+              {/each}
+            </ul>
+          </div>
+        {/each}
       {/if}
     {/snippet}
     <div id="examples-list">{@render panelSection('Examples', examplesBody)}</div>
@@ -1094,15 +1128,6 @@
 
     {#snippet drawingBody()}
       {@render rangeRow(
-        `Animation rate: ${currentConfig.animationRate}`,
-        'animationRate',
-        0.01,
-        1,
-        0.01,
-        currentConfig.animationRate,
-        (e) => handleConfigChange('animationRate', parseFloat(e.currentTarget.value))
-      )}
-      {@render rangeRow(
         `Path simplification: ${currentConfig.pathSimplification}px`,
         'pathSimplification',
         0.5,
@@ -1130,15 +1155,17 @@
         (e) => handleConfigChange('stopStrokeWeight', parseInt(e.currentTarget.value))
       )}
       <div class="flex flex-col gap-1">
-        <label for="inputSeconds" class="text-xs">End time (seconds)</label>
+        <label for="inputEndTime" class="text-xs">End time (h:mm:ss)</label>
         <input
-          id="inputSeconds"
+          id="inputEndTime"
           type="text"
-          inputmode="numeric"
-          bind:value={timelineEndTime}
-          oninput={(e) => {
-            let value = parseInt(e.currentTarget.value.replace(/\D/g, '')) || 0
-            timelineV2Store.initialize(value, 0)
+          placeholder="h:mm:ss"
+          value={formatTime(timelineEndTime)}
+          onchange={(e) => {
+            const seconds = parseTime(e.currentTarget.value)
+            if (seconds !== null) timelineV2Store.initialize(seconds, 0)
+            // Normalise the display (or revert invalid input)
+            e.currentTarget.value = formatTime(seconds ?? timelineEndTime)
           }}
           class="input input-bordered input-sm"
         />
@@ -1157,7 +1184,7 @@
         <li>
           <button onclick={() => p5Instance?.saveCodeFile()} class="flex items-center gap-2">
             {@render icon(MdCloudDownload)}
-            Download codes
+            Export selection as code
           </button>
         </li>
         <li>
@@ -1199,18 +1226,21 @@
           <a class="text-2xl font-bold text-black italic" href="https://interactiongeography.org"
             >IGS</a
           >
-          {#if selectedExampleLabel}
-            <span class="truncate text-sm opacity-70" title={selectedExampleLabel}
-              >{selectedExampleLabel}</span
-            >
+          {#if selectedExample}
+            <span class="truncate text-sm opacity-70" title={selectedExample.label}>
+              <span class="opacity-60">Example ·</span>
+              {selectedExample.label}{exampleHasImports ? ' + your files' : ''}
+            </span>
+          {:else if dataSource === 'user'}
+            <span class="truncate text-sm opacity-70">Your data</span>
           {/if}
         </div>
         <div class="flex-none flex items-center gap-1 px-2">
           <IconButton
             id="btn-toggle-3d"
             icon={Md3DRotation}
-            label="Space-time"
-            tooltip="Toggle 2D/3D"
+            label={is3DMode ? '3D' : '2D'}
+            tooltip={is3DMode ? 'Switch to 2D view' : 'Switch to 3D space-time view'}
             onclick={() => {
               p5Instance?.handle3D.update()
               is3DMode = p5Instance?.handle3D.getIs3DMode() ?? is3DMode
@@ -1243,7 +1273,7 @@
           items={[
             { id: 'data', label: RAIL_LABELS.data, icon: dataIcon },
             { id: 'people', label: RAIL_LABELS.people, icon: peopleIcon },
-            ...($ConfigStore.dataHasCodes
+            ...($CodeStore.length > 0
               ? [{ id: 'codes', label: RAIL_LABELS.codes, icon: codesIcon }]
               : []),
             { id: 'talk', label: RAIL_LABELS.talk, icon: talkIcon },
@@ -1474,7 +1504,15 @@
   </div>
 {/if}
 
-<IgsInfoModal {isModalOpen} />
+<IgsInfoModal
+  {isModalOpen}
+  onLoadData={() => (showImportDialog = true)}
+  onLoadExample={(id) => {
+    // Open the Data panel too, so the example is shown among the others.
+    loadExample(id)
+    openDataPanel()
+  }}
+/>
 
 <OnboardingTour />
 
@@ -1482,9 +1520,47 @@
 
 <DataImporter
   isOpen={showImportDialog}
+  context={importContext}
   onClose={() => (showImportDialog = false)}
   onImport={handleImportFiles}
+  onTryExample={openDataPanel}
 />
+
+<svelte:window
+  onkeydown={(e) => {
+    if (pendingExampleId && e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      pendingExampleId = ''
+    }
+  }}
+/>
+
+{#if pendingExampleId}
+  <div
+    class="modal modal-open"
+    style="z-index: {Z_INDEX.MODAL}"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="switch-title"
+  >
+    <div class="modal-box max-w-sm">
+      <h3 id="switch-title" class="font-semibold text-lg">Replace your data?</h3>
+      <p class="text-sm opacity-70 mt-2">
+        Opening “{EXAMPLE_DATASETS[pendingExampleId]?.label}” clears the files you loaded. You can
+        load them again afterwards.
+      </p>
+      <div class="modal-action">
+        <button class="btn btn-ghost btn-sm" onclick={() => (pendingExampleId = '')}>Cancel</button>
+        <button class="btn btn-primary btn-sm" onclick={() => showExample(pendingExampleId)}>
+          Open example
+        </button>
+      </div>
+    </div>
+    <button class="modal-backdrop" aria-label="Cancel" onclick={() => (pendingExampleId = '')}
+    ></button>
+  </div>
+{/if}
 
 <style>
   /* CanvasFrame needs a bounded parent; it flexes the canvas stage between
@@ -1558,6 +1634,36 @@
     min-width: 0;
   }
 
+  /* Data panel */
+  .igs-card {
+    border: 1px solid var(--color-base-300);
+    border-radius: 0.75rem;
+    background: var(--color-base-100);
+    overflow: hidden;
+  }
+  .igs-card--empty {
+    border-style: dashed;
+    background: color-mix(in srgb, var(--color-base-200) 45%, transparent);
+  }
+  .igs-card-action {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    padding: 0.5rem;
+    font-size: 0.8125rem;
+    opacity: 0.7;
+    cursor: pointer;
+  }
+  .igs-card-action:hover {
+    opacity: 1;
+    background: var(--color-base-200);
+  }
+  .igs-example--selected {
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 40%, transparent);
+  }
   .split-video-pane {
     width: 100%;
     height: 100%;

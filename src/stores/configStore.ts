@@ -2,7 +2,6 @@ import { writable } from 'svelte/store'
 
 export interface ConfigStoreState {
   isPathColorMode: boolean
-  dataHasCodes: boolean
   circleToggle: boolean
   sliceToggle: boolean
   movementToggle: boolean
@@ -37,7 +36,6 @@ export interface ConfigStoreState {
   showSpeakerStripes: boolean // Combine speakers into shared conversation clusters with proportional coloring
   preserveFloorplanAspectRatio: boolean // Keep floorplan proportions instead of stretching to fill
   showConversationRects: boolean // Show conversation rectangles on visualization (floor plan and space-time)
-  showActivityGradient: boolean // Show movement activity gradient on timeline
 }
 
 // Legacy type alias for backwards compatibility
@@ -45,7 +43,6 @@ export type ConfigStoreType = ConfigStoreState
 
 export const initialConfig: ConfigStoreState = {
   isPathColorMode: false,
-  dataHasCodes: false,
   circleToggle: false,
   sliceToggle: false,
   movementToggle: false,
@@ -68,7 +65,6 @@ export const initialConfig: ConfigStoreState = {
   showSpeakerStripes: true,
   preserveFloorplanAspectRatio: false,
   showConversationRects: false,
-  showActivityGradient: false,
 }
 
 const ConfigStore = writable<ConfigStoreState>(initialConfig)

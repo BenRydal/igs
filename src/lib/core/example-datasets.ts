@@ -13,22 +13,29 @@
  */
 
 /** A collection groups datasets by where they came from. Membership is
- *  exclusive: every dataset belongs to exactly one, so the picker can present
- *  them as a tree without filing anything twice. */
-export type CollectionId = 'timss' | 'tau' | 'tours' | 'museums' | 'other'
+ *  exclusive: every dataset belongs to exactly one, so the picker lists each
+ *  under a single heading without filing anything twice. */
+export type CollectionId = 'sports' | 'timss' | 'tau' | 'tours' | 'museums' | 'elementary'
 
 export interface Collection {
   id: CollectionId
   label: string
+  /** Optional line on what the collection holds, shown under its heading. */
+  description?: string
 }
 
 /** Display order in the picker. */
 export const COLLECTIONS: readonly Collection[] = [
-  { id: 'timss', label: 'TIMSS Math/Science Lessons' },
-  { id: 'tau', label: 'TAU Math Lessons' },
-  { id: 'tours', label: 'Walking Tours' },
-  { id: 'museums', label: 'Museum Visits' },
-  { id: 'other', label: 'Other Examples' },
+  { id: 'sports', label: 'Sports' },
+  { id: 'museums', label: 'Museum Visits', description: 'A family of five visiting a museum' },
+  { id: 'elementary', label: 'Elementary School Lessons' },
+  {
+    id: 'timss',
+    label: 'Middle School Lessons',
+    description: 'From the TIMSS 1999 Video Study',
+  },
+  { id: 'tau', label: 'High School AP Math Lessons', description: 'From the TAU project' },
+  { id: 'tours', label: 'Walking Tours', description: 'People making and taking walking tours' },
 ] as const
 
 export interface ExampleDataset {
@@ -43,22 +50,20 @@ export interface ExampleDataset {
   hasTranscript?: boolean
   /** Ships a code file (start/end, optionally code), so coded intervals are available. */
   hasCodes?: boolean
-  /** Pinned above the collections as the suggested starting point. Exactly one
-   *  dataset should set this; a featured dataset is not also listed under its
-   *  collection, so it still appears exactly once. */
-  featured?: boolean
+  /** Marked "Start here" in the picker as the suggested first example. */
+  startHere?: boolean
 }
 
 export const EXAMPLE_DATASETS: Record<string, ExampleDataset> = {
   'example-1': {
     label: "Michael Jordan's Last Shot",
-    collection: 'other',
+    collection: 'sports',
     files: ['jordan.csv', 'possession.csv', 'conversation.csv'],
     videoId: 'iiMjfVOj8po',
     duration: '37 sec',
     hasTranscript: true,
     hasCodes: true,
-    featured: true,
+    startHere: true,
   },
   'example-2': {
     label: 'Single Gallery',
@@ -79,7 +84,7 @@ export const EXAMPLE_DATASETS: Record<string, ExampleDataset> = {
   },
   'example-4': {
     label: '3rd Grade Numbers Discussion',
-    collection: 'other',
+    collection: 'elementary',
     files: [
       'cassandra.csv',
       'mei.csv',
@@ -175,20 +180,6 @@ export const EXAMPLE_DATASETS: Record<string, ExampleDataset> = {
     isGPS: true,
     hasCodes: true,
   },
-  'example-17': {
-    label: 'Sandy 1',
-    collection: 'tau',
-    files: ['teacher.csv', 'blue.csv', 'green.csv', 'pink.csv', 'whiteboard.csv'],
-    duration: '1h 27m',
-    hasCodes: true,
-  },
-  'example-18': {
-    label: 'Sandy 2',
-    collection: 'tau',
-    files: ['teacher.csv', 'codes.csv'],
-    duration: '1h 14m',
-    hasCodes: true,
-  },
   'example-19': {
     label: 'Sofia',
     collection: 'tau',
@@ -204,6 +195,20 @@ export const EXAMPLE_DATASETS: Record<string, ExampleDataset> = {
     duration: '1h 21m',
     hasCodes: true,
   },
+  'example-17': {
+    label: 'Sandy 1',
+    collection: 'tau',
+    files: ['teacher.csv', 'blue.csv', 'green.csv', 'pink.csv', 'whiteboard.csv'],
+    duration: '1h 27m',
+    hasCodes: true,
+  },
+  'example-18': {
+    label: 'Sandy 2',
+    collection: 'tau',
+    files: ['teacher.csv', 'codes.csv'],
+    duration: '1h 14m',
+    hasCodes: true,
+  },
 } as const
 
 export interface ExampleEntry extends ExampleDataset {
@@ -215,15 +220,11 @@ export const VISIBLE_EXAMPLES: readonly ExampleEntry[] = Object.entries(EXAMPLE_
   ([id, dataset]) => ({ id, ...dataset })
 )
 
-/** The suggested starting point, pinned above the collections. */
-export const FEATURED_EXAMPLE: ExampleEntry | undefined = VISIBLE_EXAMPLES.find((e) => e.featured)
-
-/** Collections with their datasets, skipping the featured one (shown pinned
- *  instead) and any collection left empty as a result. */
+/** Collections with their datasets, skipping any that are empty. */
 export const EXAMPLE_COLLECTIONS: readonly (Collection & { items: readonly ExampleEntry[] })[] =
   COLLECTIONS.map((collection) => ({
     ...collection,
-    items: VISIBLE_EXAMPLES.filter((e) => e.collection === collection.id && !e.featured),
+    items: VISIBLE_EXAMPLES.filter((e) => e.collection === collection.id),
   })).filter((collection) => collection.items.length > 0)
 
 /**
@@ -233,13 +234,4 @@ export const EXAMPLE_COLLECTIONS: readonly (Collection & { items: readonly Examp
  */
 export function getExampleDataset(id: string): ExampleDataset | undefined {
   return EXAMPLE_DATASETS[id]
-}
-
-/**
- * Get an example dataset's display name by ID
- * @param id - The example dataset ID
- * @returns The canonical label, or an empty string if the id is unknown
- */
-export function getExampleLabel(id: string): string {
-  return EXAMPLE_DATASETS[id]?.label ?? ''
 }

@@ -11,6 +11,7 @@ import ConfigStore from '../../stores/configStore'
 import { toggleVisibility } from '../../stores/videoStore'
 import { togglePlayback, isPlaying } from '../../stores/playbackStore'
 import { timelineV2Store } from '../timeline/store'
+import { stepSpeed } from '../timeline/constants'
 import { openModal } from '../../stores/modalStore'
 import { VISIBLE_EXAMPLES, COLLECTIONS } from '../core/example-datasets'
 import { rotateFloorplan } from '../utils/p5'
@@ -267,8 +268,7 @@ const playbackActions: AppAction[] = [
     category: 'playback',
     shortcut: { key: '=' }, // = or + key
     action: () => {
-      const config = get(ConfigStore)
-      setAnimationRate(Math.min(1.0, config.animationRate + 0.01))
+      setAnimationRate(stepSpeed(get(ConfigStore).animationRate, 1))
     },
   },
   {
@@ -280,8 +280,7 @@ const playbackActions: AppAction[] = [
     category: 'playback',
     shortcut: { key: '-' },
     action: () => {
-      const config = get(ConfigStore)
-      setAnimationRate(Math.max(0.01, config.animationRate - 0.01))
+      setAnimationRate(stepSpeed(get(ConfigStore).animationRate, -1))
     },
   },
 ]
@@ -428,9 +427,9 @@ const settingsActions: AppAction[] = [
   },
   {
     id: 'download-codes',
-    label: 'Download Codes',
-    description: 'Download the current code data file',
-    keywords: ['download', 'export', 'codes', 'save'],
+    label: 'Export Selection as Code',
+    description: 'Save the part of the path you can see now as a code file',
+    keywords: ['download', 'export', 'codes', 'save', 'selection'],
     icon: '💾',
     category: 'settings',
     shortcut: { key: 'S', modifiers: { shift: true, meta: true }, preventDefault: true },

@@ -20,8 +20,8 @@ export class FloorPlanContainer {
   }
 
   // Served by a plain property read off the draw-layer mirror, not a `get()` on
-  // ConfigStore: overCursor and overSlicer are reached from isVisible, which
-  // runs per point per frame whenever a spatial selection mode is active.
+  // ConfigStore: overCursor and overSlicer are reached from DrawFilter's mask,
+  // which runs per point per frame whenever a spatial selection mode is active.
   getSelectorSize() {
     return drawState.config.selectorSize
   }

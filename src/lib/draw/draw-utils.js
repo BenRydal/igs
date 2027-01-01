@@ -47,81 +47,9 @@ export class DrawUtils {
     }
   }
 
-  /** @param {string[]} codesArray */
-  isShowingInCodeList(codesArray) {
-    const entries = drawState.codes
-    if (codesArray.length === 0) {
-      // Handle data points with no codes
-      const noCodesEntry = entries.find((entry) => entry.code === 'no codes')
-      return noCodesEntry ? noCodesEntry.enabled : true
-    } else {
-      return entries.some((entry) => codesArray.includes(entry.code) && entry.enabled)
-    }
-  }
-
-  /**
-   * @param {DataPoint} point
-   * @param {SharedPos} curPos
-   * @param {number} stopLength
-   */
-  isVisible(point, curPos, stopLength) {
-    return (
-      this.isShowingInGUI(curPos.timelineXPos) &&
-      this.selectMode(curPos, this.isStopped(stopLength)) &&
-      this.isShowingInCodeList(point.codes)
-    )
-  }
-
   /** @param {number} stopLength */
   isStopped(stopLength) {
     return stopLength >= drawState.config.stopSliderValue
-  }
-
-  /** @param {number} pixelTime viewport pixel on the timeline axis */
-  isShowingInGUI(pixelTime) {
-    return timelineV2Store.overAxis(pixelTime) && this.isShowingInAnimation(pixelTime)
-  }
-
-  /** @param {number} value viewport pixel on the timeline axis */
-  isShowingInAnimation(value) {
-    if (drawState.playbackMode !== 'stopped') {
-      const state = timelineV2Store.getState()
-      return timelineV2Store.pixelToTime(value) < state.currentTime
-    }
-    return true
-  }
-
-  /**
-   * @param {SharedPos} curPos
-   * @param {boolean} pointIsStopped
-   */
-  selectMode(curPos, pointIsStopped) {
-    const { floorPlanXPos, floorPlanYPos, selTimelineXPos, timelineXPos } = curPos
-    const is3DMode = this.sk.handle3D.getIs3DModeOrTransitioning()
-
-    if (drawState.config.circleToggle) {
-      if (is3DMode) return true
-      return this.sk.gui.fpContainer.overCursor(floorPlanXPos, floorPlanYPos, selTimelineXPos)
-    }
-
-    if (drawState.config.sliceToggle) {
-      if (is3DMode) return true
-      return this.sk.gui.fpContainer.overSlicer(floorPlanXPos, selTimelineXPos)
-    }
-
-    if (drawState.config.movementToggle) {
-      return !pointIsStopped
-    }
-
-    if (drawState.config.stopsToggle) {
-      return pointIsStopped
-    }
-
-    if (drawState.config.highlightToggle) {
-      return this.sk.gui.highlight.overHighlightArray(floorPlanXPos, floorPlanYPos, timelineXPos)
-    }
-
-    return true
   }
 
   /**

@@ -3,6 +3,7 @@ import {
   clamp,
   mapRange,
   formatTime,
+  parseTime,
   calculateGridInterval,
   generateGridLines,
   zoomAtPoint,
@@ -35,6 +36,23 @@ describe('mapRange', () => {
 
   it('returns outStart for a degenerate input range', () => {
     expect(mapRange(7, 3, 3, 0, 100)).toBe(0)
+  })
+})
+
+describe('parseTime', () => {
+  it('parses seconds, M:SS and H:MM:SS', () => {
+    expect(parseTime('90')).toBe(90)
+    expect(parseTime('1:30')).toBe(90)
+    expect(parseTime(' 1:00:30 ')).toBe(3630)
+    expect(parseTime('75:00')).toBe(4500)
+  })
+
+  it('rejects invalid input', () => {
+    expect(parseTime('')).toBeNull()
+    expect(parseTime('abc')).toBeNull()
+    expect(parseTime('1:60')).toBeNull()
+    expect(parseTime('1:2:3:4')).toBeNull()
+    expect(parseTime('1.5')).toBeNull()
   })
 })
 

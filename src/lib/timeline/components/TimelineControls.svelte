@@ -1,9 +1,10 @@
 <script lang="ts">
   import { timelineV2Store, isZoomed, zoomLevel } from '../store'
-  import { formatTime } from '../utils'
   import { isPlaying, togglePlayback, pause as pausePlayback } from '../../../stores/playbackStore'
   import ConfigStore from '../../../stores/configStore'
   import { redrawCanvas } from '$lib/utils/p5'
+  import { setAnimationRate } from '$lib/history/config-actions'
+  import { SPEED_LABELS, speedIndexOf, stepSpeed } from '../constants'
 
   // MDI Icons
   import MdPlayArrow from '~icons/mdi/play-arrow'
@@ -13,17 +14,7 @@
   import MdMagnifyMinus from '~icons/mdi/magnify-minus-outline'
   import MdFitToScreen from '~icons/mdi/fit-to-screen-outline'
 
-  /** Speed presets - these map to animationRate values */
-  const SPEED_PRESETS = [0.025, 0.05, 0.1, 0.25, 0.5, 1.0]
-  const SPEED_LABELS = ['0.5x', '1x', '2x', '5x', '10x', '20x']
-  const DEFAULT_SPEED_INDEX = 1 // 1x
-
-  let currentTime = $derived($timelineV2Store.currentTime)
-  let duration = $derived($timelineV2Store.viewEnd - $timelineV2Store.viewStart)
-  let speedIndex = $derived.by(() => {
-    const idx = SPEED_PRESETS.indexOf($ConfigStore.animationRate)
-    return idx >= 0 ? idx : DEFAULT_SPEED_INDEX
-  })
+  let speedIndex = $derived(speedIndexOf($ConfigStore.animationRate))
 
   function reset() {
     pausePlayback()
@@ -31,18 +22,7 @@
   }
 
   function cycleSpeed(e: MouseEvent) {
-    const newIdx = e.shiftKey
-      ? speedIndex <= 0
-        ? SPEED_PRESETS.length - 1
-        : speedIndex - 1
-      : speedIndex >= SPEED_PRESETS.length - 1
-        ? 0
-        : speedIndex + 1
-
-    ConfigStore.update((c) => {
-      c.animationRate = SPEED_PRESETS[newIdx]
-      return c
-    })
+    setAnimationRate(stepSpeed($ConfigStore.animationRate, e.shiftKey ? -1 : 1, true))
   }
 
   function zoomIn() {
@@ -130,29 +110,6 @@
   {:else}
     <span class="zoom-hint">Drag to zoom</span>
   {/if}
-
-  <!-- Activity gradient toggle -->
-  <button
-    class="flex items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-gray-200/50 transition-colors cursor-pointer"
-    class:opacity-50={!$ConfigStore.showActivityGradient}
-    title={$ConfigStore.showActivityGradient ? 'Hide activity gradient' : 'Show activity gradient'}
-    onclick={() =>
-      ConfigStore.update((c) => ({ ...c, showActivityGradient: !c.showActivityGradient }))}
-  >
-    <span class="text-[10px] text-gray-400">stopped</span>
-    <div
-      class="w-10 h-1.5 rounded-sm"
-      style="background: linear-gradient(to right, rgba(0,0,0,0.1), rgba(0,0,0,0.4))"
-    ></div>
-    <span class="text-[10px] text-gray-400">moving</span>
-  </button>
-
-  <!-- Time display -->
-  <div class="flex items-center gap-1 ml-auto font-mono text-sm">
-    <span class="font-semibold text-red-500">{formatTime(currentTime)}</span>
-    <span class="text-gray-400">/</span>
-    <span class="text-gray-500">{formatTime(duration)}</span>
-  </div>
 </div>
 
 <style>
