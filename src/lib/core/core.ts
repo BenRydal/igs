@@ -53,11 +53,12 @@ import { SUPPORTED_EXTENSIONS } from '../validation/file-types'
 const SHORT_RECORDING_SECONDS = 90
 
 /**
- * Columns whose cells are names, kept as text: a code called `2024` or a
- * person called `007` would otherwise arrive as a number (or `true` as a
- * boolean), and the code row would be dropped or the person not matched.
+ * Columns kept as text rather than read as numbers or booleans: names, and
+ * what people say. Read as numbers, a code called `2024` would be dropped, a
+ * person or speaker called `007` would become `7` and match nobody, and a turn
+ * that is just `1.50` would show as `1.5`. A blank cell in them arrives as ''.
  */
-const TEXT_COLUMNS: ReadonlySet<string> = new Set(['code', 'person'])
+const TEXT_COLUMNS: ReadonlySet<string> = new Set(['code', 'person', 'speaker', 'talk'])
 
 /** How every CSV file is parsed: see loadCSVData. */
 export const CSV_PARSE_OPTIONS = {

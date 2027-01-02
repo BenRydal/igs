@@ -99,13 +99,23 @@ export class CoreUtils {
     )
   }
 
-  // NOTE: for speaker and talk columns, allow boolean, number or string values. These are cast as Strings later in program
+  /**
+   * A conversation row needs a time and a speaker and talk that aren't blank.
+   * Files read speaker and talk as text (see CSV_PARSE_OPTIONS in core), so a
+   * blank cell arrives as ''; numbers and booleans are still allowed for rows
+   * built in code. Both are cast to strings when loaded.
+   */
   conversationRowForType(curRow: CsvRow): boolean {
     return (
       this.isValidNumber(curRow[this.headersConversation[0]]) &&
-      this.isStringNumberOrBoolean(curRow[this.headersConversation[1]]) &&
-      this.isStringNumberOrBoolean(curRow[this.headersConversation[2]])
+      this.isFilledCell(curRow[this.headersConversation[1]]) &&
+      this.isFilledCell(curRow[this.headersConversation[2]])
     )
+  }
+
+  /** A string, number or boolean, and not an empty string. */
+  isFilledCell(value: unknown): boolean {
+    return this.isStringNumberOrBoolean(value) && value !== ''
   }
 
   /**
