@@ -12,7 +12,6 @@
   import type { IgsP5 } from '$lib/p5/igs-p5'
   import MdHelpOutline from '~icons/mdi/help-circle-outline'
   import MdKeyboard from '~icons/mdi/keyboard'
-  import MdCloudDownload from '~icons/mdi/cloud-download'
   import Md3DRotation from '~icons/mdi/rotate-3d-variant'
   import MdRotateLeft from '~icons/mdi/rotate-left'
   import MdRotateRight from '~icons/mdi/rotate-right'
@@ -48,6 +47,7 @@
 
   import { nextRevision, type User } from '../models/user'
   import UserStore from '../stores/userStore'
+  import { toastStore } from '../stores/toastStore'
   import P5Store from '../stores/p5Store'
   import { rotateFloorplan } from '$lib/utils/p5'
   import VideoStore, {
@@ -91,6 +91,10 @@
   import { sortFilesForImport, isFloorPlanFile } from '$lib/import/detect-file-kind'
   import MapStyleSelector from '$lib/components/MapStyleSelector.svelte'
   import CodesPanel from '$lib/components/CodesPanel.svelte'
+  import SaveCodeDialog from '$lib/components/SaveCodeDialog.svelte'
+  import CodeIntervalStore from '../stores/codeIntervalStore'
+  import { generateCodesCSV, CODES_FILE_NAME } from '$lib/codes/codes-csv'
+  import { downloadFile } from '$lib/utils/download'
   import TimelineControls from '$lib/timeline/components/TimelineControls.svelte'
   import { capitalizeFirstLetter, capitalizeEachWord } from '$lib/utils/string'
   import { Z_INDEX } from '$lib/styles/z-index'
@@ -398,7 +402,6 @@
 
   function isTabAvailable(tab: RailTab): boolean {
     if (tab === 'select') return !is3DMode
-    if (tab === 'codes') return $CodeStore.length > 0
     return true
   }
 
@@ -561,6 +564,33 @@
     p5Instance?.loop()
   }
 
+  let showSaveCode = $state(false)
+
+  /** Opens the dialog for saving what the paths show as a code. */
+  function openSaveCode() {
+    if (!p5Instance?.floorPlan.getImg() || $UserStore.length === 0) {
+      toastStore.info('Load a floor plan and movement data first')
+      return
+    }
+    if (!$UserStore.some((user) => user.enabled)) {
+      toastStore.info('Show at least one person’s path to save a code from it')
+      return
+    }
+    showSaveCode = true
+  }
+
+  /** Downloads every loaded code as one file, with who each range labels. */
+  function exportCodes() {
+    const intervals = $CodeIntervalStore
+    if (intervals.length === 0) {
+      toastStore.info('There are no codes to export')
+      return
+    }
+    downloadFile(generateCodesCSV(intervals), CODES_FILE_NAME)
+    const count = new Set(intervals.map((interval) => interval.code)).size
+    toastStore.success(`Exported ${count} ${count === 1 ? 'code' : 'codes'} to ${CODES_FILE_NAME}`)
+  }
+
   function clearCodeData() {
     // Emptying the code ranges re-stamps every point, so no labels are left.
     clearCodes()
@@ -617,12 +647,6 @@
       }
     }
 
-    const handleDownloadCodes = () => {
-      if (p5Instance) {
-        p5Instance?.saveCodeFile()
-      }
-    }
-
     const handleToggleHelp = () => {
       isModalOpen.update((value) => !value)
     }
@@ -649,7 +673,8 @@
 
     // Register event listeners
     window.addEventListener('igs:toggle-3d', handleToggle3D)
-    window.addEventListener('igs:download-codes', handleDownloadCodes)
+    window.addEventListener('igs:save-selection-code', openSaveCode)
+    window.addEventListener('igs:export-codes', exportCodes)
     window.addEventListener('igs:toggle-help', handleToggleHelp)
     window.addEventListener('igs:load-example', handleLoadExample)
     window.addEventListener('igs:open-panel', handleOpenPanel)
@@ -664,7 +689,8 @@
     return () => {
       // Remove keyboard shortcut handlers
       window.removeEventListener('igs:toggle-3d', handleToggle3D)
-      window.removeEventListener('igs:download-codes', handleDownloadCodes)
+      window.removeEventListener('igs:save-selection-code', openSaveCode)
+      window.removeEventListener('igs:export-codes', exportCodes)
       window.removeEventListener('igs:toggle-help', handleToggleHelp)
       window.removeEventListener('igs:load-example', handleLoadExample)
       window.removeEventListener('igs:open-panel', handleOpenPanel)
@@ -1182,12 +1208,6 @@
           </button>
         </li>
         <li>
-          <button onclick={() => p5Instance?.saveCodeFile()} class="flex items-center gap-2">
-            {@render icon(MdCloudDownload)}
-            Export selection as code
-          </button>
-        </li>
-        <li>
           <button
             onclick={() => window.dispatchEvent(new CustomEvent('igs:open-cheatsheet'))}
             class="flex items-center gap-2"
@@ -1273,9 +1293,7 @@
           items={[
             { id: 'data', label: RAIL_LABELS.data, icon: dataIcon },
             { id: 'people', label: RAIL_LABELS.people, icon: peopleIcon },
-            ...($CodeStore.length > 0
-              ? [{ id: 'codes', label: RAIL_LABELS.codes, icon: codesIcon }]
-              : []),
+            { id: 'codes', label: RAIL_LABELS.codes, icon: codesIcon },
             { id: 'talk', label: RAIL_LABELS.talk, icon: talkIcon },
             { id: 'filters', label: RAIL_LABELS.filters, icon: filtersIcon },
             ...(!is3DMode ? [{ id: 'select', label: RAIL_LABELS.select, icon: selectIcon }] : []),
@@ -1517,6 +1535,13 @@
 <OnboardingTour />
 
 <ModeIndicator />
+
+<SaveCodeDialog
+  isOpen={showSaveCode}
+  rangesOf={(user) => p5Instance?.selectionRanges(user) ?? []}
+  onClose={() => (showSaveCode = false)}
+  onSaved={() => p5Instance?.loop()}
+/>
 
 <DataImporter
   isOpen={showImportDialog}

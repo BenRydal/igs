@@ -1,6 +1,8 @@
 import type { ExtendedP5 } from 'svelte-p5'
 import type { SketchGUI, Handle3D } from '../sketch-gui'
 import type { FloorPlan } from '../floorplan'
+import type { User } from '../../models/user'
+import type { TimeRange } from '../codes/selection-export'
 
 /**
  * Members the IGS sketch installs onto the p5 instance.
@@ -49,8 +51,11 @@ export interface IgsSketchExt {
   /** Is the mouse over the timeline interaction area (viewport coordinates)? */
   isMouseOverTimeline(): boolean
 
-  /** Exports start/end code times for the enabled user as a CSV download */
-  saveCodeFile(): void
+  /**
+   * The times the person's path shows under the current filters: what saving
+   * the selection as a code covers.
+   */
+  selectionRanges(user: User): TimeRange[]
 
   /** Advances or ends playback depending on the timeline position */
   updateAnimation(): void

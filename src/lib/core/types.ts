@@ -52,6 +52,8 @@ export type MultiCodeRow = {
   code: string
   start: number
   end: number
+  /** Optional column: who the row labels. Blank labels everyone. */
+  person?: unknown
 }
 
 /**
@@ -98,9 +100,9 @@ export interface CodeInterval {
   startTime: number
   endTime: number
   /**
-   * The person the range labels, lowercased, from a file named
-   * `<person>-codes.csv` (see code-file-name). Absent for a range that labels
-   * everyone.
+   * The person the range labels, lowercased: from a code file's `person`
+   * column, from a file named `<person>-codes.csv` (see code-file-name), or
+   * from saving a selection as a code. Absent for a range that labels everyone.
    */
   person?: string
 }

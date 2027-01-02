@@ -17,65 +17,87 @@
 </script>
 
 <div class="flex flex-col gap-6 px-3 py-4">
-  <section class="flex flex-col gap-2">
-    <h3 class="text-xs font-semibold uppercase tracking-wide opacity-60">Display</h3>
-    <label class="flex items-center gap-2 text-sm cursor-pointer">
-      <input
-        type="checkbox"
-        class="checkbox checkbox-sm"
-        checked={allEnabled}
-        onchange={() => {
-          toggleAllCodes()
-          redrawCanvas()
-        }}
-      />
-      Enable all
-    </label>
-    <label class="flex items-center gap-2 text-sm cursor-pointer">
-      <input
-        type="checkbox"
-        class="checkbox checkbox-sm"
-        checked={$ConfigStore.isPathColorMode}
-        onchange={() => {
-          toggleColorMode()
-          redrawCanvas()
-        }}
-      />
-      Color paths by code
-    </label>
+  <section class="flex flex-wrap gap-2">
+    <button
+      class="btn btn-sm"
+      onclick={() => window.dispatchEvent(new CustomEvent('igs:save-selection-code'))}
+    >
+      Save selection as code
+    </button>
+    <button
+      class="btn btn-sm"
+      disabled={$CodeStore.length === 0}
+      onclick={() => window.dispatchEvent(new CustomEvent('igs:export-codes'))}
+    >
+      Export codes
+    </button>
   </section>
 
-  <section class="flex flex-col gap-2">
-    <h3 class="text-xs font-semibold uppercase tracking-wide opacity-60">Codes</h3>
-    <ul class="flex flex-col gap-1">
-      {#each sortedCodes as code (code.code)}
-        <li class="flex items-center gap-2 text-sm">
-          <input
-            type="color"
-            class="color-swatch"
-            value={code.color}
-            aria-label="Color for {code.code}"
-            onchange={(e) => {
-              setCodeColor(code.code, e.currentTarget.value)
-              redrawCanvas()
-            }}
-          />
-          <label class="flex flex-1 min-w-0 items-center justify-between gap-2 cursor-pointer">
-            <span class="truncate" class:opacity-50={!code.enabled}>{code.code}</span>
+  {#if $CodeStore.length === 0}
+    <p class="text-sm opacity-60">
+      No codes yet. Save what the paths show with your filters as a code, or load a code file.
+    </p>
+  {:else}
+    <section class="flex flex-col gap-2">
+      <h3 class="text-xs font-semibold uppercase tracking-wide opacity-60">Display</h3>
+      <label class="flex items-center gap-2 text-sm cursor-pointer">
+        <input
+          type="checkbox"
+          class="checkbox checkbox-sm"
+          checked={allEnabled}
+          onchange={() => {
+            toggleAllCodes()
+            redrawCanvas()
+          }}
+        />
+        Enable all
+      </label>
+      <label class="flex items-center gap-2 text-sm cursor-pointer">
+        <input
+          type="checkbox"
+          class="checkbox checkbox-sm"
+          checked={$ConfigStore.isPathColorMode}
+          onchange={() => {
+            toggleColorMode()
+            redrawCanvas()
+          }}
+        />
+        Color paths by code
+      </label>
+    </section>
+
+    <section class="flex flex-col gap-2">
+      <h3 class="text-xs font-semibold uppercase tracking-wide opacity-60">Codes</h3>
+      <ul class="flex flex-col gap-1">
+        {#each sortedCodes as code (code.code)}
+          <li class="flex items-center gap-2 text-sm">
             <input
-              type="checkbox"
-              class="toggle toggle-sm toggle-primary"
-              checked={code.enabled}
+              type="color"
+              class="color-swatch"
+              value={code.color}
+              aria-label="Color for {code.code}"
               onchange={(e) => {
-                setCodeEnabled(code.code, e.currentTarget.checked)
+                setCodeColor(code.code, e.currentTarget.value)
                 redrawCanvas()
               }}
             />
-          </label>
-        </li>
-      {/each}
-    </ul>
-  </section>
+            <label class="flex flex-1 min-w-0 items-center justify-between gap-2 cursor-pointer">
+              <span class="truncate" class:opacity-50={!code.enabled}>{code.code}</span>
+              <input
+                type="checkbox"
+                class="toggle toggle-sm toggle-primary"
+                checked={code.enabled}
+                onchange={(e) => {
+                  setCodeEnabled(code.code, e.currentTarget.checked)
+                  redrawCanvas()
+                }}
+              />
+            </label>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 </div>
 
 <style>

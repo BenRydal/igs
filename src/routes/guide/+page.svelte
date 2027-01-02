@@ -473,11 +473,37 @@
           <div class="card-body">
             <h3 class="font-semibold mb-2">Codes for one person</h3>
             <p class="text-sm text-base-content/60">
-              Codes apply to everyone by default. To code one person, give a multi-code file their
-              movement file's name followed by <code>-codes</code>: <code>Teacher-codes.csv</code>
-              labels only <code>Teacher.csv</code>. Mondrian Transcription names the code files it
-              exports this way, and so does saving a code file from IGS. If nobody by that name is
-              loaded, the codes apply to everyone.
+              Codes apply to everyone by default. To code one person, add a <code>person</code>
+              column to a multi-code file: each row labels only the person it names, or everyone when
+              the cell is blank. Exporting codes from IGS writes this format.
+            </p>
+
+            <div class="overflow-x-auto bg-base-100 rounded-lg mt-3">
+              <table class="table table-sm">
+                <thead>
+                  <tr class="text-left"><th>code</th><th>start</th><th>end</th><th>person</th></tr>
+                </thead>
+                <tbody class="text-base-content/70">
+                  <tr><td>Lecture</td><td>0</td><td>120</td><td>Teacher</td></tr>
+                  <tr><td>Group Work</td><td>120</td><td>300</td><td></td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p class="text-sm text-base-content/60 mt-3">
+              A multi-code file without a <code>person</code> column can instead be named after one
+              person's movement file followed by <code>-codes</code>:
+              <code>Teacher-codes.csv</code> labels only <code>Teacher.csv</code>. Mondrian
+              Transcription names the code files it exports this way. Either way, if nobody by that
+              name is loaded, the codes apply to everyone.
+            </p>
+
+            <p class="text-sm text-base-content/60 mt-3">
+              You can also make codes in IGS: <strong>Save selection as code</strong> (in the Codes
+              panel, or <kbd class="kbd kbd-xs">⌘</kbd><kbd class="kbd kbd-xs">⇧</kbd><kbd
+                class="kbd kbd-xs">S</kbd
+              >) codes the times the paths show with the current filters, for one person or for
+              everyone.
             </p>
           </div>
         </div>

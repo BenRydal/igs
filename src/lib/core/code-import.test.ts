@@ -1,15 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import Papa from 'papaparse'
 import { get } from 'svelte/store'
-import { Core } from './core'
+import { Core, CSV_PARSE_OPTIONS } from './core'
 import type { CsvRow, PapaParseResult } from './types.js'
 import UserStore from '../../stores/userStore'
 import CodeStore from '../../stores/codeStore'
-import { setCodeIntervals } from '../../stores/codeIntervalStore'
+import CodeIntervalStore, { setCodeIntervals } from '../../stores/codeIntervalStore'
 import ConfigStore, { initialConfig } from '../../stores/configStore'
 import { historyStore } from '../../stores/historyStore'
-import { clearAllData, clearCodes, clearUsers } from '../history/data-actions'
+import { addCode, clearAllData, clearCodes, clearUsers } from '../history/data-actions'
 import { setUserName } from '../history/user-actions'
 import type { IgsP5 } from '../p5/igs-p5'
+import { generateCodesCSV } from '../codes/codes-csv'
 
 // End-to-end tests for code files: load movement, load codes, and check the
 // labels every point ends up with. They drive the real import path
@@ -46,6 +48,9 @@ const multiCode = (rows: [string, number, number][]) =>
     ['code', 'start', 'end'],
     rows.map(([code, start, end]) => ({ code, start, end }))
   )
+
+/** A CSV's text parsed as loadCSVData parses a file. */
+const reparse = (csv: string) => Papa.parse(csv, CSV_PARSE_OPTIONS) as unknown as PapaParseResult
 
 const codesOf = (name: string) =>
   (get(UserStore).find((u) => u.name === name)?.dataTrail ?? []).map((p) => [...p.codes].sort())
@@ -154,6 +159,116 @@ describe('code files for one person', () => {
 
     expect(codesOf('teacher')).toEqual([[], ['talk'], []])
     expect(codesOf('student')).toEqual([[], [], []])
+  })
+})
+
+describe('code files with a person column', () => {
+  const personCode = (rows: [string, number, number, string | null][]) =>
+    parsed(
+      ['code', 'start', 'end', 'person'],
+      rows.map(([code, start, end, person]) => ({ code, start, end, person }))
+    )
+
+  it('labels the person each row names, and everyone for a blank', async () => {
+    const core = newCore()
+    await core.processResultsData(movement(4), 'Teacher')
+    await core.processResultsData(movement(4), 'student')
+    await core.processResultsData(
+      personCode([
+        ['talk', 0, 1, 'teacher'],
+        ['talk', 2, 2, 'Student'],
+        ['lesson', 3, 3, ''],
+        ['break', 1, 1, null],
+      ]),
+      'codes'
+    )
+
+    expect(codesOf('Teacher')).toEqual([['talk'], ['break', 'talk'], [], ['lesson']])
+    expect(codesOf('student')).toEqual([[], ['break'], ['talk'], ['lesson']])
+  })
+
+  it('goes by the column, not a -codes file name', async () => {
+    const core = newCore()
+    await core.processResultsData(movement(2), 'teacher')
+    await core.processResultsData(movement(2), 'student')
+    await core.processResultsData(personCode([['talk', 0, 0, '']]), 'teacher-codes')
+
+    expect(codesOf('teacher')).toEqual([['talk'], []])
+    expect(codesOf('student')).toEqual([['talk'], []])
+  })
+
+  it('round-trips the codes IGS exports', async () => {
+    const core = newCore()
+    await core.processResultsData(movement(4), 'teacher')
+    await core.processResultsData(movement(4), 'student')
+    await core.processResultsData(multiCode([['talk', 0, 1]]), 'teacher-codes')
+    await core.processResultsData(multiCode([['lesson', 2, 3]]), 'lesson plan')
+    const before = [codesOf('teacher'), codesOf('student')]
+
+    const csv = generateCodesCSV(get(CodeIntervalStore))
+    setCodeIntervals([])
+    CodeStore.set([])
+    await core.processResultsData(reparse(csv), 'codes')
+
+    expect([codesOf('teacher'), codesOf('student')]).toEqual(before)
+  })
+
+  it('round-trips code and person names that look like numbers or booleans', async () => {
+    const core = newCore()
+    await core.processResultsData(movement(3), '007')
+    await core.processResultsData(movement(3), 'student')
+    addCode('2024', [{ code: '2024', startTime: 0, endTime: 0, person: '007' }])
+    addCode('true', [{ code: 'true', startTime: 2, endTime: 2 }])
+    const before = [codesOf('007'), codesOf('student')]
+    expect(before).toEqual([
+      [['2024'], [], ['true']],
+      [[], [], ['true']],
+    ])
+
+    const csv = generateCodesCSV(get(CodeIntervalStore))
+    setCodeIntervals([])
+    CodeStore.set([])
+    await core.processResultsData(reparse(csv), 'codes')
+
+    expect([codesOf('007'), codesOf('student')]).toEqual(before)
+  })
+})
+
+describe('code names', () => {
+  it('are trimmed and lowercased, and a blank one is skipped', async () => {
+    const core = newCore()
+    await core.processResultsData(movement(2), 'teacher')
+    await core.processResultsData(
+      multiCode([
+        ['  Talk ', 0, 0],
+        ['   ', 1, 1],
+      ]),
+      'codes'
+    )
+
+    expect(codesOf('teacher')).toEqual([['talk'], []])
+    expect(get(CodeStore).map((c) => c.code)).toEqual(['no codes', 'talk'])
+  })
+})
+
+describe('saving a selection as a code', () => {
+  it('adds the code and its labels, and undo and redo take them away and back', async () => {
+    const core = newCore()
+    await core.processResultsData(movement(3), 'teacher')
+    await core.processResultsData(movement(3), 'student')
+
+    addCode('talk', [{ code: 'talk', startTime: 1, endTime: 1, person: 'teacher' }])
+    expect(codesOf('teacher')).toEqual([[], ['talk'], []])
+    expect(codesOf('student')).toEqual([[], [], []])
+    expect(get(CodeStore).map((c) => c.code)).toEqual(['no codes', 'talk'])
+
+    historyStore.undo()
+    expect(codesOf('teacher')).toEqual([[], [], []])
+    expect(get(CodeStore)).toEqual([])
+
+    historyStore.redo()
+    expect(codesOf('teacher')).toEqual([[], ['talk'], []])
+    expect(get(CodeStore).map((c) => c.code)).toEqual(['no codes', 'talk'])
   })
 })
 

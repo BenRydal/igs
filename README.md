@@ -81,7 +81,14 @@ IGS accepts CSV files with the following formats:
 | **Codes (multi)**   | `code, start, end`    | `teaching, 0, 30`          |
 | **Codes (single)**  | `start, end`          | `0, 30` (filename = code)  |
 
-Codes apply to everyone. To code one person, name a multi-code file after their movement file plus `-codes`: `Teacher-codes.csv` labels only `Teacher.csv`. If nobody by that name is loaded, the file labels everyone. This is how [Mondrian Transcription](https://mondrian.interactiongeography.org) names the code files it exports.
+Codes apply to everyone. To code one person, either:
+
+- add an optional `person` column to a multi-code file (`code, start, end, person`). Each row labels only the person it names, or everyone when the cell is blank. This is the format IGS's **Export codes** writes.
+- or name a multi-code file without a `person` column after their movement file plus `-codes`: `Teacher-codes.csv` labels only `Teacher.csv`. This is how [Mondrian Transcription](https://mondrian.interactiongeography.org) names the code files it exports.
+
+Either way, a person who isn't loaded falls back to everyone.
+
+You can also make codes in IGS: **Save selection as code** (in the Codes panel, or ⌘⇧S) codes the times the paths show with the current filters, for one person or for everyone.
 
 You can also load:
 

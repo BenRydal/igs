@@ -1,6 +1,7 @@
 import { get } from 'svelte/store'
 import UserStore from '../../stores/userStore'
-import CodeStore from '../../stores/codeStore'
+import CodeStore, { addCodeEntries } from '../../stores/codeStore'
+import type { CodeInterval } from '../core/types'
 import CodeIntervalStore, { setCodeIntervals, stampUsers } from '../../stores/codeIntervalStore'
 import { historyStore } from '../../stores/historyStore'
 import { deepClone } from './deep-clone'
@@ -180,5 +181,38 @@ export function toggleAllCodes(): void {
         })
       ),
     redo: () => CodeStore.update((list) => list.map((c) => ({ ...c, enabled: newState }))),
+  })
+}
+
+/**
+ * Add a code made in IGS, with undo: its entry in the code list, and its
+ * ranges, which re-stamp every point they cover.
+ *
+ * The code must be new: undo puts back the code list as it was, which would
+ * drop an existing code's ranges from the list too.
+ */
+export function addCode(code: string, intervals: CodeInterval[]): void {
+  const before = deepClone(get(CodeStore))
+  const intervalsBefore = deepClone(get(CodeIntervalStore))
+  const intervalsAfter = [...intervalsBefore, ...deepClone(intervals)]
+
+  const apply = () => {
+    addCodeEntries([code])
+    setCodeIntervals(deepClone(intervalsAfter))
+  }
+  apply()
+  const after = deepClone(get(CodeStore))
+
+  historyStore.push({
+    actionType: 'code.add',
+    actionLabel: `Saved code ${code}`,
+    undo: () => {
+      CodeStore.set(deepClone(before))
+      setCodeIntervals(deepClone(intervalsBefore))
+    },
+    redo: () => {
+      CodeStore.set(deepClone(after))
+      setCodeIntervals(deepClone(intervalsAfter))
+    },
   })
 }

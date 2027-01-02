@@ -25,9 +25,11 @@ import { User } from '../../models/user.js'
 import { USER_COLORS } from '../constants/index.js'
 
 import UserStore from '../../stores/userStore'
-import CodeStore from '../../stores/codeStore.js'
+import CodeStore, { addCodeEntries } from '../../stores/codeStore.js'
 import { addCodeIntervals, setCodeIntervals, stampUsers } from '../../stores/codeIntervalStore'
 import { personFromCodeFileName } from '../codes/code-file-name'
+import { personFromColumn } from '../codes/codes-csv'
+import { normalizeCodeName } from '../codes/selection-export'
 import { timelineV2Store } from '../timeline/store'
 import ConfigStore, { initialConfig } from '../../stores/configStore.js'
 import VideoStore, { loadVideo, reset as resetVideo } from '../../stores/videoStore'
@@ -49,6 +51,21 @@ import { SUPPORTED_EXTENSIONS } from '../validation/file-types'
  * load-bearing.
  */
 const SHORT_RECORDING_SECONDS = 90
+
+/**
+ * Columns whose cells are names, kept as text: a code called `2024` or a
+ * person called `007` would otherwise arrive as a number (or `true` as a
+ * boolean), and the code row would be dropped or the person not matched.
+ */
+const TEXT_COLUMNS: ReadonlySet<string> = new Set(['code', 'person'])
+
+/** How every CSV file is parsed: see loadCSVData. */
+export const CSV_PARSE_OPTIONS = {
+  dynamicTyping: (field: string | number) => !TEXT_COLUMNS.has(String(field)),
+  skipEmptyLines: 'greedy',
+  header: true,
+  transformHeader: (header: string) => header.trim().toLowerCase(),
+} as const
 
 export class Core {
   sketch: IgsP5
@@ -184,12 +201,7 @@ export class Core {
   loadCSVData = (file: File): Promise<void> => {
     return new Promise((resolve) => {
       Papa.parse(file, {
-        dynamicTyping: true,
-        skipEmptyLines: 'greedy',
-        header: true,
-        transformHeader: (h) => {
-          return h.trim().toLowerCase()
-        },
+        ...CSV_PARSE_OPTIONS,
         complete: async (results: PapaParseResult<CsvRow>, parsedFile: File) => {
           // Preprocess time columns (detect format, convert to relative seconds)
           const preprocessed = this.preprocessTimeData(results)
@@ -357,7 +369,8 @@ export class Core {
       this.movementData.push({ fileName, csvData: csvData as unknown as MovementRow[] })
       this.reProcessAllMovementData()
     } else if (this.coreUtils.testMulticode(results)) {
-      this.updateUsersForMultiCodes(csvData as unknown as MultiCodeRow[], fileName)
+      const hasPersonColumn = results.meta.fields?.includes('person') ?? false
+      this.updateUsersForMultiCodes(csvData as unknown as MultiCodeRow[], fileName, hasPersonColumn)
     } else if (this.coreUtils.testSingleCode(results)) {
       this.updateUsersForSingleCodes(csvData as unknown as SingleCodeRow[], fileName)
     } else if (this.coreUtils.testConversation(results)) {
@@ -834,7 +847,7 @@ export class Core {
   }
 
   updateUsersForSingleCodes = (csvData: SingleCodeRow[], fileName: string): void => {
-    const codeName = fileName.replace(/\.[^/.]+$/, '').toLowerCase()
+    const codeName = normalizeCodeName(fileName.replace(/\.[^/.]+$/, ''))
     const intervals: CodeInterval[] = []
 
     csvData.forEach((row) => {
@@ -842,29 +855,37 @@ export class Core {
       intervals.push({ code: codeName, startTime: row.start, endTime: row.end })
     })
 
-    this.updateCodeStore([codeName])
+    addCodeEntries([codeName])
     addCodeIntervals(intervals)
   }
 
   /**
-   * A file named `<person>-codes.csv` labels only that person (see
-   * code-file-name), or everyone while nobody of that name is loaded; any other
-   * multi-code file labels everyone.
+   * Who each range labels: with a `person` column, the row's person, or
+   * everyone when it is blank; without one, a file named `<person>-codes.csv`
+   * labels only that person (see code-file-name) and any other multi-code file
+   * labels everyone. Either way a person who isn't loaded falls back to
+   * everyone (see rangeLabelsPerson).
    */
-  updateUsersForMultiCodes = (csvData: MultiCodeRow[], fileName: string): void => {
+  updateUsersForMultiCodes = (
+    csvData: MultiCodeRow[],
+    fileName: string,
+    hasPersonColumn = false
+  ): void => {
     const uniqueCodes: string[] = []
     const intervals: CodeInterval[] = []
-    const person = personFromCodeFileName(fileName)
+    const filePerson = hasPersonColumn ? undefined : personFromCodeFileName(fileName)
 
     csvData.forEach((row) => {
       if (!this.coreUtils.multiCodeRowForType(row)) return
-      const code = row.code.toLowerCase()
+      const code = normalizeCodeName(row.code)
+      if (!code) return
       if (!uniqueCodes.includes(code)) uniqueCodes.push(code)
       const interval: CodeInterval = { code, startTime: row.start, endTime: row.end }
+      const person = hasPersonColumn ? personFromColumn(row.person) : filePerson
       if (person) interval.person = person
       intervals.push(interval)
     })
-    this.updateCodeStore(uniqueCodes)
+    addCodeEntries(uniqueCodes)
     addCodeIntervals(intervals)
   }
 
@@ -882,24 +903,5 @@ export class Core {
     if (maxEndTime > 0) {
       timelineV2Store.initialize(maxEndTime, 0)
     }
-  }
-
-  updateCodeStore = (uniqueCodes: string[]) => {
-    CodeStore.update((currentEntries) => {
-      if (!currentEntries.some((entry) => entry.code === 'no codes')) {
-        currentEntries.unshift({ code: 'no codes', color: '#808080', enabled: true })
-      }
-
-      const existingCodes = currentEntries.map((entry) => entry.code)
-      const newEntries = uniqueCodes
-        .filter((code) => !existingCodes.includes(code))
-        .map((code, index) => ({
-          code,
-          color: USER_COLORS[(index + currentEntries.length) % USER_COLORS.length],
-          enabled: true,
-        }))
-
-      return [...currentEntries, ...newEntries]
-    })
   }
 }

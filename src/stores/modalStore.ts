@@ -8,6 +8,7 @@ export type ModalId =
   | 'fileImport'
   | 'confirmExampleSwitch'
   | 'shortcuts'
+  | 'saveCode'
 
 export interface ModalState {
   id: ModalId

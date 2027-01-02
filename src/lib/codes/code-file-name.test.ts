@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { personCodeFileName, personFromCodeFileName } from './code-file-name'
+import { personFromCodeFileName } from './code-file-name'
 
 describe('personFromCodeFileName', () => {
   it("reads Mondrian's per-path code files", () => {
@@ -8,7 +8,7 @@ describe('personFromCodeFileName', () => {
     expect(personFromCodeFileName('Teacher-codes-2.csv')).toBe('teacher')
   })
 
-  it("reads IGS's own exports", () => {
+  it('allows anything after -codes-', () => {
     expect(personFromCodeFileName('teacher-codes-stops-circle.csv')).toBe('teacher')
   })
 
@@ -32,7 +32,7 @@ describe('personFromCodeFileName', () => {
     expect(personFromCodeFileName('-codes.csv')).toBeUndefined()
   })
 
-  it('round-trips the export name', () => {
-    expect(personFromCodeFileName(personCodeFileName('student 1', 'stops'))).toBe('student 1')
+  it("finds no person in IGS's export name, or a repeat download of it", () => {
+    expect(personFromCodeFileName('codes (1).csv')).toBeUndefined()
   })
 })

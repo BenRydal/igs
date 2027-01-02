@@ -6,18 +6,9 @@ import { timelineV2Store } from '../timeline/store'
 import VideoStore from '../../stores/videoStore'
 import { onAnimationEnd } from '../../stores/playbackStore'
 import { isAnyModalOpen } from '../../stores/modalStore'
-import { toastStore } from '../../stores/toastStore'
 import type { User } from '../../models/user'
 import { FloorPlan, SketchGUI, Handle3D, SetPathData } from '..'
 import { drawState } from '../draw/draw-state'
-import { downloadFile } from '../utils/download'
-import {
-  describeSelection,
-  generateCodeCSV,
-  suggestCodeName,
-  summarizeIntervals,
-} from '../codes/selection-export'
-import { personCodeFileName } from '../codes/code-file-name'
 import { DrawMovement, segmentsToIntervals } from '../draw/draw-movement'
 import { DrawUtils } from '../draw/draw-utils'
 import type { IgsSketchExt } from './igs-p5'
@@ -195,20 +186,8 @@ export const igsSketch: SketchFn<IgsSketchExt> = (p5) => {
     p5.loop()
   }
 
-  p5.saveCodeFile = () => {
-    if (!p5.dataIsLoaded(p5.floorPlan.getImg()) || !p5.arrayIsLoaded(users)) {
-      toastStore.info('Load a floor plan and movement data first')
-      return
-    }
-
-    const enabled = users.filter((u) => u.enabled)
-    const user = enabled[0]
-    if (!user) {
-      toastStore.info('There is no data to include in a code file')
-      return
-    }
-
-    // Export exactly what the movement drawing shows, using its own filtering.
+  p5.selectionRanges = (user) => {
+    // What the movement drawing shows, using its own filtering.
     const drawMovement = new DrawMovement(p5, new DrawUtils(p5))
     const segments = drawMovement.visibleSegments(user.dataTrail)
     const [startTimes, endTimes] = segmentsToIntervals(
@@ -216,28 +195,7 @@ export const igsSketch: SketchFn<IgsSketchExt> = (p5) => {
       segments,
       timelineV2Store.getState().viewEnd
     )
-    if (startTimes.length === 0) {
-      toastStore.info(
-        `Nothing for ${user.name} matches the current filters, so no code file was saved`
-      )
-      return
-    }
-
-    const codeName = suggestCodeName(user.name, drawState.config)
-    // Named after the person so that loading it back labels only them.
-    downloadFile(
-      generateCodeCSV(codeName, startTimes, endTimes),
-      personCodeFileName(user.name, describeSelection(drawState.config))
-    )
-
-    let message = `Saved code "${codeName}" for ${user.name}: ${summarizeIntervals(startTimes, endTimes)}.`
-    const skipped = enabled.length - 1
-    if (skipped > 0) {
-      message += ` Only ${user.name} was exported; ${skipped} other enabled ${
-        skipped === 1 ? 'person was' : 'people were'
-      } skipped.`
-    }
-    toastStore.success(message)
+    return startTimes.map((start, i) => ({ start, end: endTimes[i] }))
   }
 
   p5.arrayIsLoaded = (data: unknown) => {

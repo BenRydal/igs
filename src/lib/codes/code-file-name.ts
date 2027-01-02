@@ -4,13 +4,16 @@
 // It is the name Mondrian Transcription gives each path's code file
 // (`Teacher-codes.csv`, or `Teacher-2-codes.csv` when two paths share a name), so
 // its exports load per person as they are. Anything may follow `-codes-`: Mondrian
-// puts a number there when a file name is taken, and IGS's own export puts what was
-// selected there (`teacher-codes-stops-circle.csv`).
+// puts a number there when a file name is taken.
+//
+// The rule applies only to files without a `person` column. IGS's own exports
+// have one, which says who each row labels (see codes-csv), so their name
+// doesn't matter.
 //
 // Any other code file labels everyone, as does a `-codes` file whose person isn't
 // loaded: see rangeLabelsPerson.
 
-/** `teacher` from `teacher-codes`, `teacher-2-codes`, `teacher-codes-stops`. */
+/** `teacher` from `teacher-codes`, `teacher-2-codes`, `teacher-codes-2`. */
 const PERSON_CODE_FILE = /^(.+?)-codes(?:-.*)?$/
 
 /** The ` (1)` a browser adds when a file of the same name is already downloaded. */
@@ -28,9 +31,4 @@ export function personFromCodeFileName(fileName: string): string | undefined {
     .replace(BROWSER_COPY_SUFFIX, '')
     .toLowerCase()
   return PERSON_CODE_FILE.exec(name)?.[1].trim() || undefined
-}
-
-/** The file name for one person's exported code, e.g. `teacher-codes-stops-circle.csv`. */
-export function personCodeFileName(person: string, selection: string): string {
-  return `${person}-codes-${selection}.csv`
 }
