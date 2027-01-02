@@ -146,8 +146,12 @@ describe('DrawMovement.codesEqual', () => {
     expect(dm.codesEqual([], [])).toBe(true)
   })
 
-  it('is order-sensitive', () => {
-    expect(dm.codesEqual(['a', 'b'], ['b', 'a'])).toBe(false)
+  it('ignores order, so the same codes loaded in another order do not split the path', () => {
+    expect(dm.codesEqual(['a', 'b'], ['b', 'a'])).toBe(true)
+  })
+
+  it('is false for different codes of the same count', () => {
+    expect(dm.codesEqual(['a', 'b'], ['a', 'c'])).toBe(false)
   })
 
   it('is false on a length mismatch', () => {
@@ -911,6 +915,81 @@ describe('DrawMovement.drawBatchedSegments', () => {
     dm.drawBatchedSegments(1, trail, mixed, true, 9)
     expect(colorsAtVertices(events)).toEqual(['#b', '#b'])
     expect(events.filter((e) => e.kind === 'weight')).toEqual([{ kind: 'weight', weight: 9 }])
+  })
+})
+
+describe('a stop cut into pieces by code boundaries', () => {
+  // One stop over points 0..5, cut where codes change: a piece of three points,
+  // a one-point piece, then two points.
+  const trail = spacedTrail(6)
+  const stop = [
+    { start: 0, end: 2, isStopped: true, codes: ['a'] },
+    { start: 3, end: 3, isStopped: true, codes: ['b'] },
+    { start: 4, end: 5, isStopped: true, codes: [] },
+  ]
+
+  afterEach(() => {
+    ConfigStore.set({ ...initialConfig })
+  })
+
+  const vertexIndices = (events: ShapeEvent[]) =>
+    events.flatMap((e) => (e.kind === 'vertex' ? [e.index] : []))
+
+  it('is drawn thick from end to end, the one-point piece included', () => {
+    setPathColorMode(false)
+    const { dm, events } = makeBatchRecorder()
+    dm.lod = null
+    dm.drawBatchedSegments(1, trail, stop, true, 9)
+    // Every link 0-1 … 4-5 drawn once, at the stop weight.
+    expect(vertexIndices(events)).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 4, 5])
+    expect(events.filter((e) => e.kind === 'weight')).toEqual([{ kind: 'weight', weight: 9 }])
+  })
+
+  it('colours each join by the piece it leaves', () => {
+    setPathColorMode(true)
+    const { dm, events } = makeBatchRecorder()
+    dm.lod = null
+    dm.drawBatchedSegments(1, trail, stop, true, 9)
+    expect(colorsAtVertices(events)).toEqual([
+      '#a',
+      '#a',
+      '#a',
+      '#a',
+      '#a',
+      '#a',
+      '#b',
+      '#b',
+      '#none',
+      '#none',
+    ])
+  })
+
+  it('gets no thin joins inside it', () => {
+    setPathColorMode(false)
+    const { dm, events } = makeBatchRecorder()
+    dm.drawSegmentConnections(1, trail, stop)
+    expect(countOf(events, 'vertex')).toBe(0)
+  })
+
+  it('still gets a thin join where it meets movement', () => {
+    setPathColorMode(false)
+    const { dm, events } = makeBatchRecorder()
+    dm.lod = null
+    const withMovement = [{ start: 0, end: 2, isStopped: false, codes: [] }, ...stop.slice(1)]
+    dm.drawSegmentConnections(1, trail, withMovement)
+    expect(vertexIndices(events)).toEqual([2, 3])
+    const thick = makeBatchRecorder()
+    thick.dm.lod = null
+    thick.dm.drawBatchedSegments(1, trail, withMovement, true, 9)
+    expect(vertexIndices(thick.events)).toEqual([3, 4, 4, 5])
+  })
+
+  it('leaves a gap where a hidden piece was taken out', () => {
+    setPathColorMode(false)
+    const { dm, events } = makeBatchRecorder()
+    dm.lod = null
+    dm.drawBatchedSegments(1, trail, [stop[0], stop[2]], true, 9)
+    expect(vertexIndices(events)).toEqual([0, 1, 1, 2, 4, 5])
   })
 })
 

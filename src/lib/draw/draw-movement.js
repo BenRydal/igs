@@ -388,6 +388,12 @@ export class DrawMovement {
    * Stroke weight cannot ride along the same way — it is a draw-time uniform —
    * which is why the moving and stopped passes stay separate in both modes.
    *
+   * A stop cut into pieces by a code boundary is still one stop, so in the
+   * stopped pass each piece runs on to the start of the next when that is a
+   * stopped piece right after it. Otherwise the join between them would be left
+   * to drawSegmentConnections at the movement weight, and a one-point piece,
+   * which has no line of its own, would be drawn thin throughout.
+   *
    * @param {number} view
    * @param {DataPoint[]} dataTrail
    * @param {Segment[]} segments
@@ -405,11 +411,13 @@ export class DrawMovement {
     // parses its argument, and a path can hold hundreds of segments.
     if (!perSegmentColor) this.sk.stroke(this.shade)
     this.sk.beginShape(this.sk.LINES)
-    for (const seg of segments) {
-      if (seg.isStopped === isStopped) {
-        if (perSegmentColor) this.sk.stroke(this.drawUtils.setCodeColor(seg.codes))
-        this.drawSegmentVerticesAsLines(view, dataTrail, seg.start, seg.end)
-      }
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i]
+      if (seg.isStopped !== isStopped) continue
+      const end =
+        isStopped && this.continuesStop(seg, segments[i + 1]) ? segments[i + 1].start : seg.end
+      if (perSegmentColor) this.sk.stroke(this.drawUtils.setCodeColor(seg.codes))
+      this.drawSegmentVerticesAsLines(view, dataTrail, seg.start, end)
     }
     this.sk.endShape()
   }
@@ -442,6 +450,20 @@ export class DrawMovement {
     }
   }
 
+  /**
+   * Whether `next` is more of the stop `seg` is part of: both stopped, and
+   * `next` right after it in the trail. Stopped pieces meet like this where a
+   * code starts or ends partway through a stop.
+   *
+   * @param {Segment} seg
+   * @param {Segment | undefined} next
+   */
+  continuesStop(seg, next) {
+    return (
+      next !== undefined && seg.isStopped && next.isStopped && this.areSegmentsAdjacent(seg, next)
+    )
+  }
+
   // Check if two segments are adjacent in the original data
   /**
    * @param {Segment} seg1
@@ -453,7 +475,9 @@ export class DrawMovement {
 
   /**
    * Draws the connecting line between each pair of adjacent segments, which is
-   * what stops a gap appearing where a segment boundary falls.
+   * what stops a gap appearing where a segment boundary falls. Joins inside a
+   * stop are left out: the stopped pass already draws them thick (see
+   * drawBatchedSegments).
    *
    * Batched in both colour modes, for the reason given in drawBatchedSegments:
    * the per-vertex stroke colour lets one shape carry a colour per connection.
@@ -469,7 +493,10 @@ export class DrawMovement {
 
     this.sk.beginShape(this.sk.LINES)
     for (let i = 0; i < segments.length - 1; i++) {
-      if (this.areSegmentsAdjacent(segments[i], segments[i + 1])) {
+      if (
+        this.areSegmentsAdjacent(segments[i], segments[i + 1]) &&
+        !this.continuesStop(segments[i], segments[i + 1])
+      ) {
         if (perSegmentColor) this.sk.stroke(this.drawUtils.setCodeColor(segments[i].codes))
         this.emitConnectionVertices(view, dataTrail, segments[i].end, segments[i + 1].start)
       }
@@ -550,18 +577,20 @@ export class DrawMovement {
     return (dataTrail[endIdx].time ?? 0) - (dataTrail[startIdx].time ?? 0)
   }
 
-  // Fast array comparison - avoids JSON.stringify overhead
   /**
+   * Whether two points carry the same codes, in any order. A point's codes come
+   * in the order their ranges were loaded, so neighbours with the same codes
+   * can list them differently, and that must not split the path.
+   *
+   * Assumes no code repeats within a list, as stampCodes guarantees.
+   *
    * @param {string[]} codes1
    * @param {string[]} codes2
    */
   codesEqual(codes1, codes2) {
     if (!codes1 || !codes2) return codes1 === codes2
     if (codes1.length !== codes2.length) return false
-    for (let i = 0; i < codes1.length; i++) {
-      if (codes1[i] !== codes2[i]) return false
-    }
-    return true
+    return codes1.every((code) => codes2.includes(code))
   }
 
   // ============================================================
